@@ -1,0 +1,12 @@
+app/
+scripts/
+artifacts-sim/
+.agents/
+server/.env
+server/.env.local
+server/src/**/*.test.ts
+*.ehpk
+*.log
+.gitignore
+README.md
+AGENTS.md
