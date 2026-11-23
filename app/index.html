@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no"
+    />
+    <title>Parley — Even G2 Companion</title>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="shell-header">
+        <div class="header-top">
+          <div>
+            <p class="eyebrow">Even Realities G2 · Real-Time Copilot</p>
+            <h1 class="title">Parley</h1>
+          </div>
+          <span id="bridge-badge" class="badge" data-tone="muted">Connecting</span>
+        </div>
+        <p class="subtitle">
+          Keep eye contact in live conversations and conference halls. Configure modes, register,
+          level calibration, and Telegram sync here or directly on the G2 glasses.
+        </p>
+      </header>
+
+      <section class="panel" aria-labelledby="telemetry-heading">
+        <div class="panel-header">
+          <h2 id="telemetry-heading" class="panel-title">Live Stream Telemetry</h2>
+          <span id="ws-status" class="mono muted-text">ws: connecting</span>
+        </div>
+        <dl class="metrics">
+          <div class="metric-row">
+            <dt>Active Screen / Mode</dt>
+            <dd id="metric-screen" class="mono">hub</dd>
+          </div>
+          <div class="metric-row">
+            <dt>Providers (STT / LLM / Telegram)</dt>
+            <dd id="metric-providers" class="mono">checking</dd>
+          </div>
+          <div class="metric-row">
+            <dt>Turn Latency / Mic</dt>
+            <dd id="metric-latency" class="mono">-- · 0 pkts</dd>
+          </div>
+          <div class="metric-row">
+            <dt>Device Host</dt>
+            <dd id="metric-device" class="mono">checking…</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="panel" aria-labelledby="controls-heading">
+        <div class="panel-header">
+          <h2 id="controls-heading" class="panel-title">Session Setup</h2>
+          <button id="btn-hub" type="button" class="btn btn-ghost">Return to Hub</button>
+        </div>
+
+        <div class="mode-grid" role="group" aria-label="Operating Modes">
+          <button type="button" class="btn mode-btn" data-mode="conversation">Conversation</button>
+          <button type="button" class="btn mode-btn" data-mode="conference">Conference</button>
+          <button type="button" class="btn mode-btn" data-mode="presenter">Presenter</button>
+          <button type="button" class="btn mode-btn" data-mode="bridge">Bridge</button>
+        </div>
+
+        <div class="form-grid">
+          <label class="field">
+            <span class="field-label">Scenario / Register</span>
+            <select id="select-scenario" class="input"></select>
+          </label>
+
+          <label class="field">
+            <span class="field-label">Language Pair</span>
+            <select id="select-lang" class="input"></select>
+          </label>
+
+          <label class="field">
+            <span class="field-label">Level (Manual Override)</span>
+            <select id="select-level" class="input"></select>
+          </label>
+
+          <div class="field">
+            <span class="field-label">Adaptive Level Calibration</span>
+            <button id="btn-placement" type="button" class="btn btn-primary">
+              Start 10Q Test on G2
+            </button>
+          </div>
+        </div>
+
+        <label class="field">
+          <span class="field-label">Custom Event Context (Optional)</span>
+          <input
+            id="input-context"
+            type="text"
+            class="input"
+            maxlength="240"
+            placeholder="e.g. Tokyo AI hardware meetup, speaking with embedded engineers"
+          />
+        </label>
+
+        <div class="toggle-row">
+          <label class="checkbox-label">
+            <input id="chk-phonetic" type="checkbox" />
+            <span>Include kana reading aid for Japanese replies</span>
+          </label>
+          <button id="btn-mic-toggle" type="button" class="btn btn-ghost">Mic: GLASSES</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="telegram-heading">
+        <div class="panel-header">
+          <h2 id="telegram-heading" class="panel-title">Telegram Sync (Read &amp; Write)</h2>
+          <span id="tg-status" class="mono muted-text">checking…</span>
+        </div>
+        <p class="subtitle">
+          Read: send <code>/cue</code>, <code>/context</code>, <code>/phrase</code>, or
+          <code>/scenario</code> in Telegram and tap Sync. Write: push saved phrases or conference
+          takeaways from G2 to your Telegram chat.
+        </p>
+        <div class="action-row">
+          <button id="btn-tg-sync" type="button" class="btn btn-ghost">Sync from Telegram</button>
+          <button id="btn-tg-send" type="button" class="btn btn-primary">Send Active Card to Telegram</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="bench-heading">
+        <div class="panel-header">
+          <h2 id="bench-heading" class="panel-title">Live Input Bench</h2>
+          <span class="mono muted-text">Streams via /ws/session</span>
+        </div>
+
+        <div class="action-row">
+          <button id="btn-turn-sample" type="button" class="btn btn-primary">
+            Run Sample Utterance
+          </button>
+          <button id="btn-takeaways" type="button" class="btn btn-ghost">
+            Get Takeaways &amp; Q&amp;A
+          </button>
+        </div>
+
+        <div class="inline-form">
+          <label class="field inline-grow">
+            <span class="field-label">Typed partner utterance</span>
+            <input
+              id="input-turn-text"
+              type="text"
+              class="input"
+              maxlength="240"
+              placeholder="Enter text in target language to stream to G2…"
+            />
+          </label>
+          <button id="btn-turn-send" type="button" class="btn btn-ghost">Send</button>
+        </div>
+
+        <details class="cues-details">
+          <summary class="field-label">Presenter Cues (1 bullet per line)</summary>
+          <textarea id="textarea-cues" class="input textarea" rows="4"></textarea>
+          <button id="btn-save-cues" type="button" class="btn btn-ghost">Apply Cues</button>
+        </details>
+      </section>
+
+      <section class="panel" aria-labelledby="phrasebook-heading">
+        <div class="panel-header">
+          <h2 id="phrasebook-heading" class="panel-title">Saved Phrasebook</h2>
+          <span id="phrase-count" class="mono muted-text">0 saved</span>
+        </div>
+        <ul id="phrase-list" class="event-log" aria-live="polite"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="events-heading">
+        <div class="panel-header">
+          <h2 id="events-heading" class="panel-title">Diagnostic Feed</h2>
+          <span class="mono muted-text">latest 8</span>
+        </div>
+        <ul id="event-log" class="event-log" aria-live="polite"></ul>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
