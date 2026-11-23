@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Parley — Even G2 Emulator</title>
+  <meta name="description" content="Browser emulator of the Even Realities G2 smart glasses running Parley. No physical hardware involved.">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Parley <span class="muted">G2 Web Emulator</span></h1>
+    <p id="status" class="status" role="status" aria-live="polite">No session</p>
+  </header>
+  <p class="banner" role="note"><strong>EMULATOR</strong> · The Even Realities G2 glasses are simulated here (576×288 green display, 4 gestures). No physical glasses are involved.</p>
+
+  <main>
+    <section id="gate" class="panel gate" aria-labelledby="gate-title">
+      <h2 id="gate-title">Access</h2>
+      <p class="muted">Private emulator session. Enter the access code to launch Parley.</p>
+      <form id="gate-form">
+        <label for="code">Access code</label>
+        <input id="code" name="code" type="password" autocomplete="current-password" required minlength="8" maxlength="128">
+        <button type="submit" class="primary">Enter</button>
+        <p id="gate-error" class="error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <div id="app" class="device" hidden>
+      <div class="lens-col" aria-label="Emulated G2 glasses">
+        <div id="hud" class="hud" role="log" aria-live="polite" aria-label="G2 glasses display"></div>
+
+        <div class="gestures" role="group" aria-label="G2 gestures (temple / ring)">
+          <button type="button" data-gesture="up" aria-label="Up (arrow up)"><span class="ico">▲</span>up</button>
+          <button type="button" data-gesture="down" aria-label="Down (arrow down)"><span class="ico">▼</span>down</button>
+          <button type="button" data-gesture="click" aria-label="Click (Enter)"><span class="ico">●</span>click</button>
+          <button type="button" data-gesture="double_click" aria-label="Double click (Shift + Enter)"><span class="ico">●●</span>double</button>
+        </div>
+        <p class="hint muted">Same four inputs as the official simulator. Keyboard: ↑ ↓ Enter, Shift+Enter = double click.</p>
+
+        <div class="micbar">
+          <button type="button" id="mic" class="primary" aria-pressed="false">🎙 Glasses mic: off</button>
+          <dl id="metrics" class="metrics" aria-label="Last turn latency">
+            <div><dt>First token</dt><dd id="m-first">—</dd></div>
+            <div><dt>Total</dt><dd id="m-total">—</dd></div>
+          </dl>
+        </div>
+        <p id="input-note" class="muted" role="status"></p>
+      </div>
+
+      <div class="side-col">
+        <details class="panel" id="test-inputs" open>
+          <summary>Partner speech inputs</summary>
+          <form id="say-form" class="row">
+            <label class="grow">What your partner says
+              <input id="say" type="text" maxlength="280" autocomplete="off" placeholder="Type a phrase in the target language…">
+            </label>
+            <button type="submit">Send</button>
+          </form>
+          <label class="file">Audio clip (≤ 90 s, transcribed by Deepgram Nova-3)
+            <input id="file" type="file" accept="audio/*">
+          </label>
+        </details>
+
+        <details class="panel" open>
+          <summary>Telegram Sync (Read &amp; Write)</summary>
+          <p id="tg-state" class="muted">Checking Telegram Bot status…</p>
+          <div class="row">
+            <button type="button" id="tg-sync">Sync from Telegram</button>
+            <button type="button" id="tg-send" class="primary">Send Card to Telegram</button>
+          </div>
+        </details>
+
+        <details class="panel">
+          <summary>Script for Presenter mode</summary>
+          <label>One line per bullet cue
+            <textarea id="cues" rows="4" maxlength="800"></textarea>
+          </label>
+        </details>
+
+        <details class="panel">
+          <summary>Activity Log</summary>
+          <ol id="log" class="log" aria-live="off"></ol>
+        </details>
+      </div>
+    </div>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
