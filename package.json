@@ -1,0 +1,20 @@
+{
+  "name": "parley-g2",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "install:all": "npm --prefix app install && npm --prefix server install",
+    "dev:app": "npm --prefix app run dev",
+    "dev:server": "npm --prefix server run dev",
+    "dev": "node scripts/dev.mjs",
+    "sim": "evenhub-simulator http://localhost:5173",
+    "sim:auto": "evenhub-simulator http://localhost:5173 --automation-port 9898",
+    "sim:verify": "node scripts/verify-simulator.mjs",
+    "e2e": "node scripts/e2e-simulator.mjs",
+    "typecheck": "npm --prefix app run typecheck && npm --prefix server run typecheck",
+    "test": "npm --prefix app run test && npm --prefix server run test",
+    "build": "npm --prefix app run build && npm --prefix server run build",
+    "verify": "npm run typecheck && npm run test && npm run build",
+    "pack": "npm --prefix app run pack"
+  }
+}
