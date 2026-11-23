@@ -1,0 +1,19 @@
+{
+  "package_id": "com.parley.g2",
+  "edition": "202601",
+  "name": "Parley",
+  "version": "0.1.0",
+  "min_sdk_version": "0.0.16",
+  "entrypoint": "index.html",
+  "permissions": [
+    {
+      "name": "g2-microphone",
+      "desc": "Stream live audio from G2 glasses microphones for real-time conversation coaching."
+    },
+    {
+      "name": "phone-microphone",
+      "desc": "Stream distant conference audio from the paired phone microphone in large halls."
+    }
+  ],
+  "supported_languages": ["en", "es", "ja", "fr", "de"]
+}
