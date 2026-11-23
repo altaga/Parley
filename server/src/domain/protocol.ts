@@ -1,0 +1,297 @@
+export type AppMode = 'conversation' | 'conference' | 'presenter' | 'bridge';
+
+export type ScenarioId =
+  | 'casual'
+  | 'networking'
+  | 'technical'
+  | 'formal'
+  | 'academic'
+  | 'everyday'
+  | 'debate'
+  | 'empathic'
+  | 'custom';
+
+export type CefrLevel = 'A2' | 'B1' | 'B2' | 'C1';
+export type LangCode = 'en' | 'es' | 'ja' | 'fr' | 'de';
+export type MicSource = 'glasses' | 'phone';
+
+export interface SessionConfig {
+  mode: AppMode;
+  scenario: ScenarioId;
+  level: CefrLevel;
+  nativeLang: LangCode;
+  targetLang: LangCode;
+  customContext: string;
+  phoneticAid: boolean;
+  presenterCues: string[];
+  activeCueIndex: number;
+  micSource: MicSource;
+}
+
+export interface ConversationTurn {
+  speaker: 'other' | 'self';
+  text: string;
+  ts: number;
+}
+
+export interface TelegramCardPayload {
+  kind: 'phrase' | 'takeaways' | 'bridge' | 'session_note';
+  phrase?: string;
+  gloss?: string;
+  bullets?: string[];
+  questions?: string[];
+  note?: string;
+  suggestions?: string[];
+  scenario?: string;
+  level?: string;
+  langPair?: string;
+}
+
+export interface TelegramCueSyncResult {
+  cues?: string[];
+  clearCues?: boolean;
+  customContext?: string;
+  scenario?: ScenarioId;
+  level?: CefrLevel;
+  phrasesAdded: string[];
+  processedCount: number;
+  ignoredCount: number;
+}
+
+export type ClientWsMessage =
+  | { type: 'configure'; config: Partial<SessionConfig> }
+  | { type: 'request_rescue'; promptHint?: string }
+  | { type: 'request_takeaways' }
+  | { type: 'submit_utterance'; text: string; speaker?: 'other' | 'self' }
+  | { type: 'telegram_send'; card: TelegramCardPayload }
+  | { type: 'telegram_sync' }
+  | { type: 'clear_history' }
+  | { type: 'ping' };
+
+export type ServerWsEvent =
+  | {
+      type: 'session_ready';
+      providers: { stt: string; llm: string; telegram: string };
+      config: SessionConfig;
+    }
+  | { type: 'transcript_interim'; text: string; speaker: 'other' | 'self'; ts: number }
+  | { type: 'transcript_final'; text: string; speaker: 'other' | 'self'; ts: number }
+  | { type: 'coach_start'; turnId: number }
+  | { type: 'coach_gloss'; turnId: number; gloss: string }
+  | { type: 'coach_suggestion'; turnId: number; index: 1 | 2 | 3; text: string }
+  | { type: 'coach_done'; turnId: number }
+  | { type: 'conference_delta'; turnId: number; translated: string; keyTerms?: string }
+  | { type: 'conference_takeaways'; bullets: string[]; questions: string[] }
+  | { type: 'bridge_alert'; turnId: number; note: string; suggestions: string[] }
+  | { type: 'telegram_sent'; kind: TelegramCardPayload['kind']; messageId: number }
+  | { type: 'telegram_synced'; result: TelegramCueSyncResult; config: SessionConfig }
+  | {
+      type: 'latency_metrics';
+      turnId: number;
+      sttMs: number;
+      firstTokenMs: number;
+      totalMs: number;
+    }
+  | { type: 'mic_telemetry'; bytes: number; rms: number }
+  | { type: 'error'; message: string }
+  | { type: 'pong'; ts: number };
+
+export const VALID_MODES = new Set<AppMode>(['conversation', 'conference', 'presenter', 'bridge']);
+export const VALID_SCENARIOS = new Set<ScenarioId>([
+  'casual',
+  'networking',
+  'technical',
+  'formal',
+  'academic',
+  'everyday',
+  'debate',
+  'empathic',
+  'custom',
+]);
+export const VALID_LEVELS = new Set<CefrLevel>(['A2', 'B1', 'B2', 'C1']);
+export const VALID_LANGS = new Set<LangCode>(['en', 'es', 'ja', 'fr', 'de']);
+export const VALID_MIC_SOURCES = new Set<MicSource>(['glasses', 'phone']);
+
+export const DEFAULT_PRESENTER_CUES: readonly string[] = [
+  'Problem: phones break eye contact during live talks',
+  'Parley streams quiet cues onto the G2 HUD',
+  'Covers casual, technical, formal & conference halls',
+  'Telegram syncs script cues & captures takeaways',
+  'Open Q&A — tap for instant bridge phrasing',
+];
+
+export const DEFAULT_SESSION_CONFIG: SessionConfig = {
+  mode: 'conversation',
+  scenario: 'networking',
+  level: 'B1',
+  nativeLang: 'en',
+  targetLang: 'ja',
+  customContext: '',
+  phoneticAid: false,
+  presenterCues: [...DEFAULT_PRESENTER_CUES],
+  activeCueIndex: 0,
+  micSource: 'glasses',
+};
+
+export const SCENARIO_INSTRUCTIONS: Readonly<Record<ScenarioId, string>> = {
+  casual: 'Casual social conversation: natural, warm, colloquial phrasing, light small talk and humor.',
+  networking: 'Event & meetup networking: concise intros, curious follow-ups, smooth topic pivots.',
+  technical: 'Technical engineering/product discussion: keep domain terms accurate, crisp clarifying questions.',
+  formal: 'Formal executive/business etiquette: polite, respectful register (Teineigo/Keigo when Japanese).',
+  academic: 'Conference / academic Q&A: structured observations, clear respectful questions for speakers.',
+  everyday: 'Everyday travel & services: practical, polite, immediate transactional phrasing.',
+  debate: 'Opinion & nuanced debate: tactful agreement/disagreement, diplomatic hedging without sounding abrupt.',
+  empathic: 'Personal & culturally sensitive dialogue: gratitude, empathy, gentle apologies, warm rapport.',
+  custom: 'User-provided live event context: adapt vocabulary and register directly to that setting.',
+};
+
+export const LEVEL_INSTRUCTIONS: Readonly<Record<CefrLevel, string>> = {
+  A2: 'User has basic foundation: provide concise native-language gloss + 3 short simple target-language replies.',
+  B1: 'User is intermediate: summarize tricky phrases briefly + 3 natural everyday target-language replies.',
+  B2: 'User is upper-intermediate: explain only idioms/jargon briefly + 3 idiomatic, fluent target-language replies.',
+  C1: 'User is advanced: skip literal translation (set GLOSS: none unless idiom), offer nuanced C1/diplomatic phrasing.',
+};
+
+export const LANG_NAMES: Readonly<Record<LangCode, string>> = {
+  en: 'English',
+  es: 'Spanish',
+  ja: 'Japanese',
+  fr: 'French',
+  de: 'German',
+};
+
+export function sanitizeSessionPatch(
+  current: SessionConfig,
+  patch: Partial<SessionConfig> | undefined,
+): SessionConfig {
+  if (!patch || typeof patch !== 'object') return current;
+
+  const next: SessionConfig = { ...current };
+  if (patch.mode && VALID_MODES.has(patch.mode)) next.mode = patch.mode;
+  if (patch.scenario && VALID_SCENARIOS.has(patch.scenario)) next.scenario = patch.scenario;
+  if (patch.level && VALID_LEVELS.has(patch.level)) next.level = patch.level;
+  if (patch.nativeLang && VALID_LANGS.has(patch.nativeLang)) next.nativeLang = patch.nativeLang;
+  if (patch.targetLang && VALID_LANGS.has(patch.targetLang)) next.targetLang = patch.targetLang;
+  if (typeof patch.phoneticAid === 'boolean') next.phoneticAid = patch.phoneticAid;
+  if (patch.micSource && VALID_MIC_SOURCES.has(patch.micSource)) next.micSource = patch.micSource;
+
+  if (typeof patch.customContext === 'string') {
+    next.customContext = patch.customContext.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 240);
+  }
+
+  if (Array.isArray(patch.presenterCues)) {
+    const cleaned = patch.presenterCues
+      .filter((item): item is string => typeof item === 'string')
+      .map((item) => item.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 120))
+      .filter((item) => item.length > 0)
+      .slice(0, 12);
+    if (cleaned.length > 0) {
+      next.presenterCues = cleaned;
+      next.activeCueIndex = Math.min(next.activeCueIndex, cleaned.length - 1);
+    }
+  }
+
+  if (typeof patch.activeCueIndex === 'number' && Number.isInteger(patch.activeCueIndex)) {
+    const maxIndex = Math.max(0, next.presenterCues.length - 1);
+    next.activeCueIndex = Math.max(0, Math.min(maxIndex, patch.activeCueIndex));
+  }
+
+  return next;
+}
+
+export function buildSystemPrompt(config: SessionConfig): string {
+  const nativeName = LANG_NAMES[config.nativeLang];
+  const targetName = LANG_NAMES[config.targetLang];
+  const scenarioRule = SCENARIO_INSTRUCTIONS[config.scenario];
+  const levelRule = LEVEL_INSTRUCTIONS[config.level];
+  const phoneticRule =
+    config.targetLang === 'ja'
+      ? config.phoneticAid
+        ? 'After each Japanese reply add its hiragana reading in parentheses, e.g. 買い物 (かいもの). Never use romaji.'
+        : 'Write Japanese replies in natural kana and kanji only. No romaji, no parentheses, no emoji, no kaomoji.'
+      : 'Keep output clean ASCII/Latin + standard accents; no emoji or markdown.';
+
+  const purityRule =
+    `LANGUAGE PURITY: write ${targetName} text only in ${targetName} and ${nativeName} text only in ${nativeName}. ` +
+    `Never output Chinese (simplified), Hindi, Cyrillic, Korean or stray English words unless the target language uses them. ` +
+    (config.targetLang === 'ja'
+      ? 'Japanese replies must use kana plus Japanese kanji forms (e.g. 買, 点, 気), never simplified Chinese characters.'
+      : '');
+
+  const customNote = config.customContext ? `Event context: "${config.customContext}".` : '';
+
+  if (config.mode === 'conference') {
+    return [
+      `You are an ultra-fast heads-up conference prompter for Parley smart glasses.`,
+      `Translate the speaker's ${targetName} clause cleanly into ${nativeName} so the wearer can keep watching the slides.`,
+      `Scenario: ${scenarioRule} ${customNote}`,
+      `Output EXACTLY two plain lines with zero markdown:`,
+      `TR: <concise natural translation in ${nativeName}, max 140 chars>`,
+      `TERM: <1 key term or "none">`,
+      phoneticRule,
+      purityRule,
+    ].join('\n');
+  }
+
+  if (config.mode === 'presenter') {
+    const cue = config.presenterCues[config.activeCueIndex] ?? '';
+    return [
+      `You are a live Q&A bridge assistant for a speaker presenting on stage in ${targetName}.`,
+      `Active slide/talk point: "${cue}".`,
+      `Native language: ${nativeName}. ${levelRule} ${scenarioRule} ${customNote}`,
+      `Output EXACTLY 4 plain lines, each under 56 chars, zero markdown:`,
+      `GLOSS: <1-line summary of the audience question in ${nativeName}>`,
+      `1: <bridge/buying-time phrase in ${targetName}>`,
+      `2: <direct answer starter tying back to the slide in ${targetName}>`,
+      `3: <concise follow-up check in ${targetName}>`,
+      phoneticRule,
+      purityRule,
+    ].join('\n');
+  }
+
+  if (config.mode === 'bridge') {
+    return [
+      `You are a minimal rescue assistant for someone who mostly understands ${targetName} (${config.level}) and wants zero screen clutter unless needed.`,
+      `If the utterance is simple/clear and no rescue was requested, output ONLY:`,
+      `STATUS: clear`,
+      `Otherwise (idiom, fast jargon, complex nuance, or explicit rescue): output EXACTLY:`,
+      `STATUS: assist`,
+      `NOTE: <brief idiom/nuance note in ${nativeName}, max 55 chars>`,
+      `1: <natural reply in ${targetName}, max 54 chars>`,
+      `2: <clarifying/continuation reply in ${targetName}, max 54 chars>`,
+      phoneticRule,
+      purityRule,
+    ].join('\n');
+  }
+
+  return [
+    `You are Parley, an authentic in-person communication helper (NEVER a job-interview cheating tool) for someone with ${config.level} foundation in ${targetName}.`,
+    `Native language: ${nativeName}. Scenario: ${scenarioRule} ${customNote}`,
+    levelRule,
+    `Output EXACTLY 4 plain lines, zero markdown, zero quotes, ultra-concise for a 576x288 glasses display:`,
+    `GLOSS: <short meaning/nuance in ${nativeName}, max 56 chars, or "none">`,
+    `1: <natural direct response in ${targetName}, max 54 chars>`,
+    `2: <natural follow-up question in ${targetName}, max 54 chars>`,
+    `3: <polite pivot/clarification in ${targetName}, max 54 chars>`,
+    phoneticRule,
+    purityRule,
+  ].join('\n');
+}
+
+/** One-turn few-shot example anchoring MiniMax-M3 in Japanese conversation mode. */
+export function buildFewShot(config: SessionConfig): Array<{ role: 'user' | 'assistant'; content: string }> {
+  if (config.mode !== 'conversation' || config.targetLang !== 'ja') return [];
+  const reading = config.phoneticAid;
+  return [
+    { role: 'user', content: '今日はいい天気ですね。' },
+    {
+      role: 'assistant',
+      content: [
+        `GLOSS: ${config.nativeLang === 'en' ? "Nice weather today, isn't it?" : 'Hace buen tiempo hoy.'}`,
+        reading ? '1: そうですね、散歩日和です。(そうですね、さんぽびよりです。)' : '1: そうですね、散歩日和です。',
+        reading ? '2: 週末はどこか行きますか？(しゅうまつはどこかいきますか？)' : '2: 週末はどこか行きますか？',
+        reading ? '3: ちょっと暑くないですか？(ちょっとあつくないですか？)' : '3: ちょっと暑くないですか？',
+      ].join('\n'),
+    },
+  ];
+}

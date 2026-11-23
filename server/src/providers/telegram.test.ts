@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { loadConfig } from '../config.js';
+import {
+  createTelegramClient,
+  escapeHtml,
+  formatTelegramCardHtml,
+  parseTelegramUpdates,
+  TelegramNotConfiguredError,
+} from './telegram.js';
+
+describe('Telegram bidirectional provider & authorization', () => {
+  it('filters updates strictly to the configured owner chat ID and parses commands', () => {
+    const updates = [
+      { update_id: 100, message: { chat: { id: 999999 }, text: '/cue Malicious injection' } },
+      { update_id: 101, message: { chat: { id: 12345 }, text: '/cue First talk bullet' } },
+      { update_id: 102, message: { chat: { id: 12345 }, text: '/cue Second talk bullet' } },
+      { update_id: 103, message: { chat: { id: 12345 }, text: '/context Tokyo AI Summit hallway' } },
+      { update_id: 104, message: { chat: { id: 12345 }, text: '/phrase Sumimasen, mou ichido' } },
+      { update_id: 105, message: { chat: { id: 12345 }, text: '/scenario technical' } },
+      { update_id: 106, message: { chat: { id: 12345 }, text: '/level B2' } },
+    ];
+
+    const { result, maxUpdateId } = parseTelegramUpdates(updates, '12345');
+    assert.equal(maxUpdateId, 106);
+    assert.equal(result.ignoredCount, 1);
+    assert.equal(result.processedCount, 6);
+    assert.deepEqual(result.cues, ['First talk bullet', 'Second talk bullet']);
+    assert.equal(result.customContext, 'Tokyo AI Summit hallway');
+    assert.deepEqual(result.phrasesAdded, ['Sumimasen, mou ichido']);
+    assert.equal(result.scenario, 'technical');
+    assert.equal(result.level, 'B2');
+  });
+
+  it('escapes HTML safely when formatting outbound cards', () => {
+    assert.equal(escapeHtml('<script>alert("x")</script> &'), '&lt;script&gt;alert("x")&lt;/script&gt; &amp;');
+    const html = formatTelegramCardHtml({
+      kind: 'takeaways',
+      bullets: ['Moved <edge> inference under 180ms'],
+      questions: ['How did you profile latency?'],
+      scenario: 'technical',
+      level: 'B1',
+      langPair: 'EN->JA',
+    });
+    assert.match(html, /Parley · Conference Takeaways/);
+    assert.match(html, /&lt;edge&gt;/);
+  });
+
+  it('fails closed when Telegram credentials are unconfigured', async () => {
+    const cfg = loadConfig({});
+    const client = createTelegramClient(cfg);
+    assert.equal(client.isConfigured(), false);
+    assert.deepEqual(await client.getStatus(), { configured: false });
+    await assert.rejects(() => client.sendCard({ kind: 'phrase', phrase: 'Hi' }), TelegramNotConfiguredError);
+    await assert.rejects(() => client.syncCommands(), TelegramNotConfiguredError);
+  });
+
+  it('sends cards and syncs updates using safeFetch injection cleanly', async () => {
+    const cfg = loadConfig({
+      TELEGRAM_BOT_TOKEN: '123456:fake-test-token',
+      TELEGRAM_CHAT_ID: '12345',
+      UPSTREAM_ALLOWED_HOSTS: 'api.telegram.org',
+    });
+    const calls: string[] = [];
+    const client = createTelegramClient(cfg, async (target) => {
+      const url = target.toString();
+      calls.push(url);
+      if (url.endsWith('/sendMessage')) {
+        return new Response(JSON.stringify({ ok: true, result: { message_id: 42, date: 1700000000 } }), {
+          status: 200,
+        });
+      }
+      if (url.endsWith('/getUpdates')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            result: [{ update_id: 500, message: { chat: { id: 12345 }, text: '/cue Latency slide' } }],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ ok: true, result: { username: 'ParleyG2Bot' } }), { status: 200 });
+    });
+
+    const status = await client.getStatus();
+    assert.deepEqual(status, { configured: true, botUsername: 'ParleyG2Bot' });
+
+    const sent = await client.sendCard({ kind: 'phrase', phrase: 'Could we compare benchmarks?' });
+    assert.equal(sent.messageId, 42);
+
+    const synced = await client.syncCommands();
+    assert.deepEqual(synced.cues, ['Latency slide']);
+    assert.equal(calls.length, 3);
+  });
+});
