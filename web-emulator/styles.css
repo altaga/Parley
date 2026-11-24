@@ -615,10 +615,14 @@ button.primary {
 
 .quick-selects {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+  flex: 1 1 220px;
 }
 
 .quick-selects select {
+  flex: 1 1 130px;
+  max-inline-size: 100%;
   min-block-size: 44px;
   padding-inline: 9px;
   font-size: 12.5px;
