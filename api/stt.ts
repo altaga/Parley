@@ -8,7 +8,7 @@ const MAX_BYTES = 4_200_000;
 
 /** Pre-recorded STT for uploaded audio clips (16 kHz mono WAV). Returns timed utterances. */
 export async function POST(request: Request): Promise<Response> {
-  const denied = gate(request, 'stt', 6, 60_000);
+  const denied = gate(request, 'stt', 40, 60_000);
   if (denied) return denied;
 
   const lang = (new URL(request.url).searchParams.get('lang') ?? '').trim().toLowerCase() as LangCode;

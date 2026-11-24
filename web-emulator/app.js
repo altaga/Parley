@@ -128,7 +128,12 @@ const tour = {
 };
 
 let abortCtl = null;
-let confQueue = Promise.resolve();
+let confGen = 0;
+let confNextSeq = 0;
+let confNextCommitSeq = 0;
+const confPending = new Map();
+let confInFlight = 0;
+let confListeningNote = '';
 let recognition = null;
 let fileTimers = [];
 let toastTimer = null;
@@ -331,9 +336,23 @@ function render() {
       nodes.push(el('hfoot', state.toast || 'Up/Down send TG · Tap live · 2x-tap Home'));
     } else {
       const end = state.conf.length - state.confOffset;
-      const lines = state.conf.slice(Math.max(0, end - 5), end);
-      const rows = lines.map((t, i) => line(t, i === lines.length - 1 ? 'hot' : ''));
-      if (rows.length === 0) rows.push(line(heard || 'Waiting for speaker audio in hall…', 'dim'), line('Keep eyes on the slides.', 'dim'));
+      const showLiveTicker = state.micOn && state.confOffset === 0;
+      const maxRows = showLiveTicker ? 4 : 5;
+      const lines = state.conf.slice(Math.max(0, end - maxRows), end);
+      const rows = lines.map((t, i) => line(t, `${i === lines.length - 1 ? 'hot ' : ''}conf-line`.trim()));
+      if (rows.length === 0) {
+        rows.push(
+          line(heard || (state.micOn ? confListeningNote || 'Listening · Deepgram live…' : 'Waiting for speaker audio in hall…'), 'dim'),
+          line('Keep eyes on the slides.', 'dim'),
+        );
+      } else if (showLiveTicker) {
+        rows.push(
+          line(
+            state.interim ? `… ${state.interim.slice(-42)}` : confListeningNote || 'Listening · Deepgram live…',
+            'dim one',
+          ),
+        );
+      }
       nodes.push(box(rows));
       nodes.push(el('hfoot', state.toast || 'Up/Down scroll · Tap summary · 2x-tap Home'));
     }
@@ -431,9 +450,9 @@ function handleEvent(ev, t0) {
       break;
     case 'conference':
       if (ev.translated) {
-        for (const part of splitClauses(ev.translated, 120)) {
+        for (const part of wrapHudLines(ev.translated, 44)) {
           state.conf.push(part);
-          if (state.conf.length > 60) state.conf.shift();
+          if (state.conf.length > 120) state.conf.shift();
         }
         logLine('other', `→ ${ev.translated}`);
       }
@@ -551,13 +570,197 @@ function splitClauses(text, maxChars = 180) {
   return merged;
 }
 
+/** Wraps text cleanly at word boundaries (or CJK chars) to fit one HUD row without ellipsis. */
+function wrapHudLines(text, maxChars = 44) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  const limit = CJK_RE.test(clean) ? Math.min(maxChars, 22) : maxChars;
+  if (CJK_RE.test(clean)) {
+    const chars = Array.from(clean);
+    const out = [];
+    for (let i = 0; i < chars.length; i += limit) out.push(chars.slice(i, i + limit).join(''));
+    return out;
+  }
+  const out = [];
+  let cur = '';
+  for (const word of clean.split(' ')) {
+    if (!cur) {
+      if (word.length <= limit) cur = word;
+      else {
+        for (let i = 0; i < word.length; i += limit) out.push(word.slice(i, i + limit));
+      }
+      continue;
+    }
+    if (cur.length + 1 + word.length <= limit) {
+      cur = `${cur} ${word}`;
+    } else {
+      out.push(cur);
+      if (word.length <= limit) cur = word;
+      else {
+        for (let i = 0; i < word.length; i += limit) out.push(word.slice(i, i + limit));
+        cur = '';
+      }
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+function commitConferenceSlot(gen, seq, translatedLines, term) {
+  if (gen !== confGen) return;
+  confPending.set(seq, { lines: translatedLines, term });
+  let updated = false;
+  while (confPending.has(confNextCommitSeq)) {
+    const slot = confPending.get(confNextCommitSeq);
+    confPending.delete(confNextCommitSeq);
+    confNextCommitSeq += 1;
+    for (const tr of slot.lines) {
+      const trimmed = String(tr || '').trim();
+      if (!trimmed) continue;
+      logLine('other', `→ ${trimmed}`);
+      for (const wrapped of wrapHudLines(trimmed, 44)) {
+        state.conf.push(wrapped);
+        if (state.conf.length > 120) state.conf.shift();
+      }
+    }
+    if (slot.term) state.term = slot.term;
+    updated = true;
+  }
+  if (updated) render();
+}
+
+async function fetchConferenceTranslation(utterance) {
+  const res = await fetch('/api/coach', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify({
+      utterance,
+      config: { ...cfg(), mode: 'conference' },
+      history: [],
+    }),
+  });
+  if (res.status === 401) {
+    showGate('Session expired. Enter the access code again.');
+    throw new Error('unauthorized');
+  }
+  if (res.status === 429) throw new Error('Too many requests, wait a moment.');
+  if (!res.ok || !res.body) throw new Error('Coach did not respond.');
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  const t0 = performance.now();
+  let firstSeen = false;
+  const translated = [];
+  let term = '';
+
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    const lines = buf.split('\n');
+    buf = lines.pop() ?? '';
+    for (const l of lines) {
+      if (!l.trim()) continue;
+      let ev;
+      try {
+        ev = JSON.parse(l);
+      } catch {
+        continue;
+      }
+      if (!firstSeen && ev.type !== 'start') {
+        firstSeen = true;
+        $('m-first').textContent = `${Math.round(performance.now() - t0)} ms`;
+      }
+      if (ev.type === 'conference') {
+        if (ev.translated) translated.push(ev.translated);
+        if (ev.keyTerms) term = ev.keyTerms;
+      } else if (ev.type === 'done') {
+        const total = `${Math.round(performance.now() - t0)} ms`;
+        $('m-total').textContent = total;
+        state.lastLatency = total;
+      } else if (ev.type === 'error') {
+        logLine('err', ev.message || 'Coach error');
+      }
+    }
+  }
+  return { translated, term };
+}
+
+function enqueueConferenceChunk(utterance, { speaker = 'other', record = true, speakerTag = '' } = {}, reservedSlot) {
+  const clean = utterance.trim();
+  if (!clean) {
+    if (reservedSlot) commitConferenceSlot(reservedSlot.gen, reservedSlot.seq, [], '');
+    return Promise.resolve();
+  }
+  tour.turn = true;
+  state.heard = clean;
+  state.lastUtterance = clean;
+  if (record) {
+    state.history.push({ speaker, text: clean });
+    state.history = state.history.slice(-24);
+    logLine(
+      speaker === 'other' ? 'other' : 'you',
+      `${speaker === 'other' ? 'Partner' : 'You'}${speakerTag ? ` ${speakerTag}` : ''}: ${clean}`,
+    );
+  }
+  const clauses = clean.length > 200 ? splitClauses(clean, 180) : [clean];
+
+  if (reservedSlot) {
+    const { gen, seq } = reservedSlot;
+    confInFlight += 1;
+    state.busy = true;
+    render();
+    return (async () => {
+      try {
+        const allLines = [];
+        let lastTerm = '';
+        for (const clause of clauses) {
+          const out = await fetchConferenceTranslation(clause);
+          allLines.push(...out.translated);
+          if (out.term) lastTerm = out.term;
+        }
+        commitConferenceSlot(gen, seq, allLines, lastTerm);
+      } catch (e) {
+        if (e?.message !== 'unauthorized') logLine('err', e?.message || 'Error');
+        commitConferenceSlot(gen, seq, [], '');
+      } finally {
+        confInFlight = Math.max(0, confInFlight - 1);
+        state.busy = confInFlight > 0;
+        render();
+      }
+    })();
+  }
+
+  return Promise.all(
+    clauses.map((clause) => {
+      const gen = confGen;
+      const seq = confNextSeq;
+      confNextSeq += 1;
+      confInFlight += 1;
+      state.busy = true;
+      render();
+      return fetchConferenceTranslation(clause)
+        .then((out) => commitConferenceSlot(gen, seq, out.translated, out.term))
+        .catch((e) => {
+          if (e?.message !== 'unauthorized') logLine('err', e?.message || 'Error');
+          commitConferenceSlot(gen, seq, [], '');
+        })
+        .finally(() => {
+          confInFlight = Math.max(0, confInFlight - 1);
+          state.busy = confInFlight > 0;
+          render();
+        });
+    }),
+  );
+}
+
 async function runTurn(text, { speaker = 'other', record = true, speakerTag = '' } = {}) {
   const utterance = text.trim();
   if (!utterance) return;
-  if (state.screen === 'conference' && utterance.length > 200) {
-    let last;
-    for (const clause of splitClauses(utterance, 180)) last = runTurn(clause, { speaker, record, speakerTag });
-    return last;
+  if (state.screen === 'conference') {
+    return enqueueConferenceChunk(utterance, { speaker, record, speakerTag });
   }
   if (state.screen === 'hub') {
     openMode('conversation');
@@ -586,10 +789,6 @@ async function runTurn(text, { speaker = 'other', record = true, speakerTag = ''
       render();
     }
   };
-  if (state.screen === 'conference') {
-    confQueue = confQueue.then(() => exec(undefined));
-    return confQueue;
-  }
   abortCtl?.abort();
   abortCtl = new AbortController();
   return exec(abortCtl.signal);
@@ -795,6 +994,12 @@ function togglePrompter() {
 
 function resetScreenState() {
   stopPrompter();
+  confGen += 1;
+  confNextSeq = 0;
+  confNextCommitSeq = 0;
+  confPending.clear();
+  confInFlight = 0;
+  confListeningNote = '';
   Object.assign(state, {
     heard: '',
     interim: '',
@@ -810,6 +1015,7 @@ function resetScreenState() {
     cueIdx: 0,
     history: [],
     lastLatency: '',
+    busy: false,
   });
   abortCtl?.abort();
   $('m-first').textContent = '—';
@@ -828,11 +1034,18 @@ function openMode(modeId) {
   }
   const mode = MODES.find((m) => m.id === modeId);
   if (!mode) return;
+  const prevScreen = state.screen;
+  const wasMicOn = state.micOn;
   state.screen = mode.id;
   state.hubCursor = MODES.findIndex((m) => m.id === mode.id);
   resetScreenState();
   tour.mode = true;
   logLine('you', `Opened ${mode.label}`);
+  if (wasMicOn && (prevScreen === 'conference') !== (mode.id === 'conference')) {
+    stopMic();
+    void startMic();
+    return;
+  }
   render();
 }
 
@@ -897,8 +1110,10 @@ function gesture(kind) {
       void sendBriefing();
       return;
     } else if (state.confView === 'live') {
+      const visible = state.micOn && state.confOffset === 0 ? 4 : 5;
+      const maxOffset = Math.max(0, state.conf.length - visible);
       const dir = kind === 'up' ? 1 : -1;
-      state.confOffset = Math.max(0, Math.min(Math.max(0, state.conf.length - 1), state.confOffset + dir));
+      state.confOffset = Math.max(0, Math.min(maxOffset, state.confOffset + dir));
     }
   } else if (s === 'presenter') {
     if (kind === 'up') {
@@ -922,23 +1137,37 @@ function gesture(kind) {
 }
 
 const micOn = () => state.micOn;
-let confCommittedUnits = 0;
+const committedByResult = new Map();
+let dgStream = null;
+let dgAudioCtx = null;
+let dgProcessor = null;
+let dgSource = null;
+let dgGain = null;
+let dgPcmChunks = [];
+let dgPreRollChunk = null;
+let dgTotalSamples = 0;
+let dgHasSpeech = false;
+let dgSilenceMs = 0;
+let dgActive = false;
+let dgLastNoteAt = 0;
 
-/** Returns the part of a live transcript not yet sent as an early conference chunk. */
-function takeUncommitted(transcript) {
+/** Returns only the uncommitted suffix for SpeechRecognition slot `idx`. */
+function takeUncommitted(idx, transcript) {
   const { units, joiner } = speechUnits(transcript);
-  return units.slice(Math.min(confCommittedUnits, units.length)).join(joiner).trim();
+  const done = Math.min(committedByResult.get(idx) ?? 0, units.length);
+  return units.slice(done).join(joiner).trim();
 }
 
-/** In conference, send long running interim speech in chunks instead of waiting for a pause. */
-function flushConferenceInterim(interim) {
-  const { units, joiner } = speechUnits(interim);
+/** In conference fallback (SpeechRecognition), flush running interim speech per result slot. */
+function flushConferenceInterim(idx, transcript) {
+  const { units, joiner } = speechUnits(transcript);
+  const prevDone = committedByResult.get(idx) ?? 0;
   const minUnits = joiner ? 16 : 40;
   const holdBack = joiner ? 3 : 6;
-  if (units.length - confCommittedUnits < minUnits) return;
+  if (units.length - prevDone < minUnits) return;
   const end = units.length - holdBack;
-  const chunk = units.slice(confCommittedUnits, end).join(joiner).trim();
-  confCommittedUnits = end;
+  const chunk = units.slice(prevDone, end).join(joiner).trim();
+  committedByResult.set(idx, end);
   if (chunk) void runTurn(chunk);
 }
 
@@ -957,8 +1186,222 @@ function handleFinalSpeech(spoken) {
     void runTurn(spoken);
   }
 }
+
+function downsampleTo16k(inputFloat32, inputRate) {
+  if (inputRate === 16000) return new Float32Array(inputFloat32);
+  const ratio = inputRate / 16000;
+  const outLen = Math.max(1, Math.floor(inputFloat32.length / ratio));
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * ratio;
+    const i0 = Math.floor(pos);
+    const i1 = Math.min(inputFloat32.length - 1, i0 + 1);
+    const frac = pos - i0;
+    out[i] = inputFloat32[i0] * (1 - frac) + inputFloat32[i1] * frac;
+  }
+  return out;
+}
+
+function flushDeepgramChunk(force = false) {
+  const hadSpeech = dgHasSpeech;
+  const sampleCount = dgTotalSamples;
+  const chunks = dgPcmChunks;
+  dgPcmChunks = [];
+  dgTotalSamples = 0;
+  dgHasSpeech = false;
+  dgSilenceMs = 0;
+  confListeningNote = dgActive ? 'Listening · Deepgram live…' : '';
+
+  if (!hadSpeech || sampleCount < (force ? 3200 : 8000)) return;
+
+  const merged = new Float32Array(sampleCount);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.length;
+  }
+
+  const gen = confGen;
+  const seq = confNextSeq;
+  confNextSeq += 1;
+  const wav = encodeWav(merged);
+  const lang = PAIRS[state.pairIdx][1];
+
+  confInFlight += 1;
+  state.busy = true;
+  render();
+
+  void (async () => {
+    let sttTimedOutOrDone = false;
+    try {
+      const res = await fetch(`/api/stt?lang=${encodeURIComponent(lang)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'audio/wav' },
+        credentials: 'same-origin',
+        body: wav,
+      });
+      if (res.status === 401) {
+        showGate('Session expired. Enter the access code again.');
+        commitConferenceSlot(gen, seq, [], '');
+        sttTimedOutOrDone = true;
+        return;
+      }
+      if (res.status === 503) {
+        logLine('err', 'Deepgram unavailable — switched to browser speech recognition');
+        commitConferenceSlot(gen, seq, [], '');
+        sttTimedOutOrDone = true;
+        if (dgActive) {
+          stopConferenceDeepgramMic(false);
+          startSpeechRecognitionMic();
+        }
+        return;
+      }
+      if (!res.ok) {
+        logLine('err', 'Deepgram chunk transcription failed.');
+        commitConferenceSlot(gen, seq, [], '');
+        sttTimedOutOrDone = true;
+        return;
+      }
+      const { utterances } = await res.json();
+      const transcript = Array.isArray(utterances) ? utterances.map((u) => u.text).join(' ').trim() : '';
+      if (!transcript) {
+        commitConferenceSlot(gen, seq, [], '');
+        sttTimedOutOrDone = true;
+        return;
+      }
+      sttTimedOutOrDone = true;
+      await enqueueConferenceChunk(transcript, { record: true }, { gen, seq });
+    } catch (e) {
+      if (!sttTimedOutOrDone) {
+        logLine('err', e?.message || 'Deepgram chunk failed');
+        commitConferenceSlot(gen, seq, [], '');
+      }
+    } finally {
+      confInFlight = Math.max(0, confInFlight - 1);
+      state.busy = confInFlight > 0;
+      render();
+    }
+  })();
+}
+
+function stopConferenceDeepgramMic(flushRemaining = true) {
+  if (flushRemaining && dgActive) flushDeepgramChunk(true);
+  dgActive = false;
+  dgPcmChunks = [];
+  dgPreRollChunk = null;
+  dgTotalSamples = 0;
+  dgHasSpeech = false;
+  dgSilenceMs = 0;
+  confListeningNote = '';
+  try { dgProcessor?.disconnect(); } catch { /* ignore */ }
+  try { dgSource?.disconnect(); } catch { /* ignore */ }
+  try { dgGain?.disconnect(); } catch { /* ignore */ }
+  dgProcessor = null;
+  dgSource = null;
+  dgGain = null;
+  if (dgAudioCtx) {
+    void dgAudioCtx.close().catch(() => undefined);
+    dgAudioCtx = null;
+  }
+  if (dgStream) {
+    dgStream.getTracks().forEach((t) => t.stop());
+    dgStream = null;
+  }
+}
+
+async function startConferenceDeepgramMic() {
+  try {
+    dgStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+  } catch (e) {
+    logLine('err', e?.message || 'Microphone permission denied.');
+    stopMic();
+    return;
+  }
+  if (state.screen !== 'conference') {
+    dgStream.getTracks().forEach((t) => t.stop());
+    dgStream = null;
+    startSpeechRecognitionMic();
+    return;
+  }
+
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  dgAudioCtx = new Ctx();
+  if (dgAudioCtx.state === 'suspended') {
+    await dgAudioCtx.resume().catch(() => undefined);
+  }
+  dgSource = dgAudioCtx.createMediaStreamSource(dgStream);
+  dgProcessor = dgAudioCtx.createScriptProcessor(4096, 1, 1);
+  dgGain = dgAudioCtx.createGain();
+  dgGain.gain.value = 0;
+
+  dgPcmChunks = [];
+  dgPreRollChunk = null;
+  dgTotalSamples = 0;
+  dgHasSpeech = false;
+  dgSilenceMs = 0;
+  dgActive = true;
+  confListeningNote = 'Listening · Deepgram live…';
+
+  dgProcessor.onaudioprocess = (ev) => {
+    if (!dgActive || !state.micOn) return;
+    const mono = downsampleTo16k(ev.inputBuffer.getChannelData(0), dgAudioCtx.sampleRate);
+    let sumSq = 0;
+    for (let i = 0; i < mono.length; i++) sumSq += mono[i] * mono[i];
+    const rms = Math.sqrt(sumSq / mono.length);
+    const frameMs = (mono.length / 16000) * 1000;
+
+    if (rms > 0.012) {
+      if (!dgHasSpeech && dgPreRollChunk) {
+        dgPcmChunks.push(dgPreRollChunk);
+        dgTotalSamples += dgPreRollChunk.length;
+        dgPreRollChunk = null;
+      }
+      dgHasSpeech = true;
+      dgSilenceMs = 0;
+    } else if (dgHasSpeech) {
+      dgSilenceMs += frameMs;
+    } else {
+      dgPreRollChunk = mono;
+      return;
+    }
+
+    dgPcmChunks.push(mono);
+    dgTotalSamples += mono.length;
+    const bufferedMs = (dgTotalSamples / 16000) * 1000;
+    const now = performance.now();
+    if (now - dgLastNoteAt > 300) {
+      dgLastNoteAt = now;
+      confListeningNote = `Listening · Deepgram live (${(bufferedMs / 1000).toFixed(1)}s)`;
+      if (state.screen === 'conference' && state.confOffset === 0) render();
+    }
+
+    if (
+      (bufferedMs >= 2200 && dgSilenceMs >= 420) ||
+      (bufferedMs >= 4500 && dgSilenceMs >= 120) ||
+      bufferedMs >= 6000
+    ) {
+      flushDeepgramChunk(false);
+    }
+  };
+
+  dgSource.connect(dgProcessor);
+  dgProcessor.connect(dgGain);
+  dgGain.connect(dgAudioCtx.destination);
+
+  state.micOn = true;
+  $('mic').setAttribute('aria-pressed', 'true');
+  $('mic').textContent = '■ Glasses mic: on';
+  $('input-note').textContent = `Listening live with Deepgram Nova-3 (${PAIRS[state.pairIdx][1].toUpperCase()}). Speak continuously — translating in real time.`;
+  const echo = $('bezel-input');
+  if (echo) echo.textContent = 'MIC ON';
+  render();
+}
+
 function stopMic() {
   state.micOn = false;
+  if (dgActive || dgStream) stopConferenceDeepgramMic(true);
   recognition?.stop();
   $('mic').setAttribute('aria-pressed', 'false');
   $('mic').textContent = '🎙 Glasses mic: off';
@@ -966,30 +1409,36 @@ function stopMic() {
   if (echo) echo.textContent = 'READY';
   render();
 }
-function startMic() {
+
+function startSpeechRecognitionMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
     $('input-note').textContent = 'This browser has no speech recognition. Use Chrome/Edge or partner inputs.';
     return;
   }
+  committedByResult.clear();
   recognition = new SR();
   recognition.continuous = true;
   recognition.interimResults = true;
   recognition.lang = SPEECH_LANG[PAIRS[state.pairIdx][1]] || 'en-US';
+  recognition.onstart = () => committedByResult.clear();
   recognition.onresult = (e) => {
     let interim = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
       if (r.isFinal) {
-        const spoken = takeUncommitted(r[0].transcript);
-        confCommittedUnits = 0;
+        const spoken = takeUncommitted(i, r[0].transcript);
+        committedByResult.delete(i);
         if (spoken) handleFinalSpeech(spoken);
       } else {
-        interim += r[0].transcript;
+        const txt = r[0].transcript;
+        if (state.screen === 'conference' && state.micRole !== 'self') {
+          flushConferenceInterim(i, txt);
+        }
+        interim += txt;
       }
     }
     state.interim = interim;
-    if (state.screen === 'conference' && state.micRole !== 'self') flushConferenceInterim(interim);
     render();
   };
   recognition.onerror = (e) => {
@@ -1001,13 +1450,14 @@ function startMic() {
     }
   };
   recognition.onend = () => {
-    // Chrome ends recognition sessions on silence/timeouts; never drop words still in interim.
     if (state.interim.trim()) {
-      const rest = takeUncommitted(state.interim);
-      confCommittedUnits = 0;
+      const { units, joiner } = speechUnits(state.interim);
+      const committedTotal = Array.from(committedByResult.values()).reduce((a, b) => a + b, 0);
+      const rest = units.slice(Math.min(committedTotal, units.length)).join(joiner).trim();
       state.interim = '';
       if (rest) handleFinalSpeech(rest);
     }
+    committedByResult.clear();
     if (state.micOn) try { recognition.start(); } catch { /* already running */ }
   };
   if (state.screen === 'hub') {
@@ -1021,6 +1471,14 @@ function startMic() {
   const echo = $('bezel-input');
   if (echo) echo.textContent = 'MIC ON';
   render();
+}
+
+function startMic() {
+  if (state.screen === 'conference' && navigator.mediaDevices?.getUserMedia) {
+    void startConferenceDeepgramMic();
+    return;
+  }
+  startSpeechRecognitionMic();
 }
 
 function encodeWav(samples) {
