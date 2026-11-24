@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/parley-logo.png" alt="Parley logo" width="112" height="112" /></p>
+
 # Parley — Heads-Up Language Copilot for Even Realities G2
 
 Real-time *heads-up* communication and conference copilot for **Even Realities G2** smart glasses, built fresh for **Heads Up: Even Realities Hackathon** (Nov 23–29, 2026) targeting **AI Assistants & Work** and the **Best Telegram Integration** bounty.
@@ -48,6 +50,15 @@ Designed for people who already have a foundation in another language and want t
 5. **Run typecheck, unit tests, and production builds:**
    ```powershell
    npm run verify
+   ```
+
+6. **Package for Even Hub (`.ehpk` + `24×24` store icon):**
+   ```powershell
+   npm run pack
+   ```
+   Generates `app/out.ehpk`. When registering a new app on Even Hub, pass `app/icon.png` (`24×24` monochrome pixel icon) to `evenhub create`:
+   ```powershell
+   npx evenhub create out.ehpk --name "Parley" --tagline "Heads-up language copilot for Even G2" --icon icon.png
    ```
 
 ## Hackathon Starter Disclosure
