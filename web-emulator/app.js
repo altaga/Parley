@@ -134,6 +134,8 @@ let confNextCommitSeq = 0;
 const confPending = new Map();
 let confInFlight = 0;
 let confListeningNote = '';
+const CONF_HUD_ROWS = 11;
+const CONF_WRAP_CHARS = 48;
 let recognition = null;
 let fileTimers = [];
 let toastTimer = null;
@@ -225,7 +227,16 @@ function syncControls() {
   const bezelMode = $('bezel-mode');
   const bezelPair = $('bezel-pair');
   const activeMode = MODES.find((m) => m.id === state.screen);
-  if (bezelMode) bezelMode.textContent = state.screen === 'hub' ? 'HOME' : activeMode?.short || state.screen.toUpperCase();
+  if (bezelMode) {
+    if (state.screen === 'conference' && state.confView === 'live') {
+      bezelMode.textContent = `CONFERENCE · LIVE${state.lastLatency ? ` · ${state.lastLatency}` : ''}${state.busy ? ' …' : ''}`;
+    } else if (state.screen === 'presenter') {
+      const sp = PROMPTER_SPEEDS[state.prompterSpeedIdx]?.label.toUpperCase() || 'NORMAL';
+      bezelMode.textContent = `TELEPROMPTER · ${state.cueIdx + 1}/${state.cues.length} · ${sp} · ${state.prompterPlaying ? 'PLAY' : 'PAUSE'}`;
+    } else {
+      bezelMode.textContent = state.screen === 'hub' ? 'HOME' : activeMode?.short || state.screen.toUpperCase();
+    }
+  }
   if (bezelPair) bezelPair.textContent = `${pairTag()} · ${LEVELS[state.levelIdx]} · ${scenarioShort()}`;
 
   document.querySelectorAll('.mode-pills [data-mode]').forEach((btn) => {
@@ -240,6 +251,11 @@ function syncControls() {
   const pb = $('prompter-bar');
   if (pb) pb.hidden = state.screen !== 'presenter';
   if (hud) {
+    if ((state.screen === 'conference' && state.confView === 'live') || state.screen === 'presenter') {
+      hud.dataset.layout = 'prompter';
+    } else {
+      delete hud.dataset.layout;
+    }
     if (state.screen === 'presenter') hud.dataset.font = PROMPTER_FONTS[state.prompterFontIdx]?.id || 'md';
     else delete hud.dataset.font;
   }
@@ -326,8 +342,8 @@ function render() {
     nodes.push(el('hfoot', state.toast || 'Tap refresh · Up TG · Down clear · 2x Home'));
   } else if (state.screen === 'conference') {
     const view = state.confView === 'live' ? 'LIVE' : 'SUMMARY';
-    nodes.push(el('hline', `CONF · ${view} | ${micBadge()} · ${pairTag()}${lat}${busy}`));
     if (state.confView === 'takeaways') {
+      nodes.push(el('hline', `CONF · ${view} | ${micBadge()} · ${pairTag()}${lat}${busy}`));
       const t = state.takeaways;
       const rows = t
         ? [...t.bullets.slice(0, 2).map((b) => line(`- ${b}`, 'hot')), ...t.questions.slice(0, 2).map((q) => line(`Q: ${q}`))]
@@ -335,43 +351,38 @@ function render() {
       nodes.push(box(rows));
       nodes.push(el('hfoot', state.toast || 'Up/Down send TG · Tap live · 2x-tap Home'));
     } else {
-      const end = state.conf.length - state.confOffset;
       const showLiveTicker = state.micOn && state.confOffset === 0;
-      const maxRows = showLiveTicker ? 4 : 5;
+      const maxRows = CONF_HUD_ROWS - (showLiveTicker ? 1 : 0) - (state.toast ? 1 : 0);
+      const end = state.conf.length - state.confOffset;
       const lines = state.conf.slice(Math.max(0, end - maxRows), end);
       const rows = lines.map((t, i) => line(t, `${i === lines.length - 1 ? 'hot ' : ''}conf-line`.trim()));
       if (rows.length === 0) {
         rows.push(
-          line(heard || (state.micOn ? confListeningNote || 'Listening · Deepgram live…' : 'Waiting for speaker audio in hall…'), 'dim'),
-          line('Keep eyes on the slides.', 'dim'),
+          line(
+            heard || (state.micOn ? confListeningNote || 'Listening · Deepgram live…' : 'Waiting for speaker audio in hall…'),
+            'dim conf-line',
+          ),
+          line('Full-screen prompter · Up/Down scroll · Tap summary', 'dim conf-line'),
         );
       } else if (showLiveTicker) {
         rows.push(
           line(
-            state.interim ? `… ${state.interim.slice(-42)}` : confListeningNote || 'Listening · Deepgram live…',
+            state.interim ? `… ${state.interim.slice(-46)}` : confListeningNote || 'Listening · Deepgram live…',
             'dim one',
           ),
         );
       }
-      nodes.push(box(rows));
-      nodes.push(el('hfoot', state.toast || 'Up/Down scroll · Tap summary · 2x-tap Home'));
+      nodes.push(el('prompter-canvas'));
+      nodes.at(-1).append(...rows);
+      if (state.toast) nodes.push(el('hfoot', state.toast));
     }
   } else if (state.screen === 'presenter') {
-    const speed = PROMPTER_SPEEDS[state.prompterSpeedIdx] || PROMPTER_SPEEDS[1];
-    const font = PROMPTER_FONTS[state.prompterFontIdx] || PROMPTER_FONTS[1];
-    nodes.push(
-      el(
-        'hline',
-        `PARLEY · TELEPROMPTER · ${state.cueIdx + 1}/${state.cues.length} · ${speed.label.toUpperCase()} · ${font.label} | ${state.prompterPlaying ? 'PLAY' : 'PAUSE'}`,
-      ),
-    );
-    nodes.push(
-      box([
-        line(`NOW: ${state.cues[state.cueIdx] ?? ''}`, 'hot prompter-now'),
-        line(`NEXT: ${state.cues[state.cueIdx + 1] ?? '(end of script)'}`, 'dim'),
-      ]),
-    );
-    nodes.push(el('hfoot', state.toast || 'Tap play/pause · Up/Down step · 2x-tap Home'));
+    const canvas = el('prompter-canvas');
+    const cues = state.cues.slice(state.cueIdx).map((cue, idx) => line(cue, idx === 0 ? 'hot prompter-cue' : 'dim prompter-cue'));
+    if (cues.length === 0) cues.push(line('(end of script)', 'dim prompter-cue'));
+    canvas.append(...cues);
+    nodes.push(canvas);
+    if (state.toast) nodes.push(el('hfoot', state.toast));
   } else if (state.screen === 'bridge') {
     nodes.push(el('hline', `PARLEY · RESCUE · ${LEVELS[state.levelIdx]} | ${micBadge()}${busy}`));
     const rows = [];
@@ -450,7 +461,7 @@ function handleEvent(ev, t0) {
       break;
     case 'conference':
       if (ev.translated) {
-        for (const part of wrapHudLines(ev.translated, 44)) {
+        for (const part of wrapHudLines(ev.translated, CONF_WRAP_CHARS)) {
           state.conf.push(part);
           if (state.conf.length > 120) state.conf.shift();
         }
@@ -618,7 +629,7 @@ function commitConferenceSlot(gen, seq, translatedLines, term) {
       const trimmed = String(tr || '').trim();
       if (!trimmed) continue;
       logLine('other', `→ ${trimmed}`);
-      for (const wrapped of wrapHudLines(trimmed, 44)) {
+      for (const wrapped of wrapHudLines(trimmed, CONF_WRAP_CHARS)) {
         state.conf.push(wrapped);
         if (state.conf.length > 120) state.conf.shift();
       }
@@ -1110,7 +1121,7 @@ function gesture(kind) {
       void sendBriefing();
       return;
     } else if (state.confView === 'live') {
-      const visible = state.micOn && state.confOffset === 0 ? 4 : 5;
+      const visible = CONF_HUD_ROWS - (state.micOn && state.confOffset === 0 ? 1 : 0);
       const maxOffset = Math.max(0, state.conf.length - visible);
       const dir = kind === 'up' ? 1 : -1;
       state.confOffset = Math.max(0, Math.min(maxOffset, state.confOffset + dir));

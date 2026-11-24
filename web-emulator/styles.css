@@ -553,6 +553,28 @@ button.primary {
   overflow: visible;
 }
 
+.hud[data-layout='prompter'] {
+  padding-block: 1.0cqw;
+  padding-inline: 1.3cqw;
+  gap: 0.4cqw;
+}
+
+.hud[data-layout='prompter'] .prompter-canvas {
+  flex: 1 1 0;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1cqw;
+  overflow: hidden;
+}
+
+.hud[data-layout='prompter'] .prompter-cue {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+  margin-block-end: 0.85cqw;
+}
+
 .hud .row-l.hot {
   color: var(--hud-hot);
 }
