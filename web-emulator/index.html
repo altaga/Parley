@@ -7,38 +7,101 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Parley — Even G2 Emulator</title>
   <meta name="description" content="Browser emulator of the Even Realities G2 smart glasses running Parley. No physical hardware involved.">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <header class="top">
-    <h1>Parley <span class="muted">G2 Web Emulator</span></h1>
-    <p id="status" class="status" role="status" aria-live="polite">No session</p>
+    <div class="brand">
+      <img src="/parley-logo.svg" alt="" aria-hidden="true" width="36" height="36" class="brand-mark">
+      <div>
+        <h1>Parley <span class="muted">G2 Web Emulator</span></h1>
+      </div>
+    </div>
+    <div class="top-meta">
+      <span class="hw-pill">EMULATOR</span>
+      <p id="status" class="status" role="status" aria-live="polite">No session</p>
+    </div>
   </header>
-  <p class="banner" role="note"><strong>EMULATOR</strong> · The Even Realities G2 glasses are simulated here (576×288 green display, 4 gestures). No physical glasses are involved.</p>
+
+  <p class="notice" role="note">
+    <span class="notice-dot" aria-hidden="true"></span>
+    <span><strong>EMULATOR</strong> · Simulated Even Realities G2 (576×288 4-bit green waveguide, 4 gestures). Powered by real Deepgram Nova-3, MiniMax-M3, and Telegram Bot APIs — no physical glasses involved.</span>
+  </p>
 
   <main>
     <section id="gate" class="panel gate" aria-labelledby="gate-title">
-      <h2 id="gate-title">Access</h2>
-      <p class="muted">Private emulator session. Enter the access code to launch Parley.</p>
-      <form id="gate-form">
+      <div class="gate-brand">
+        <img src="/parley-logo.svg" alt="Parley emblem" width="60" height="60" class="gate-logo">
+        <div>
+          <p class="eyebrow">Even Realities G2 · Heads-Up Copilot</p>
+          <h2 id="gate-title">Launch Parley Emulator</h2>
+        </div>
+      </div>
+      <p class="muted gate-copy">Keep eye contact in live conversations and technical conferences. Enter the session code to test the 576×288 HUD and live AI pipeline.</p>
+      <ul class="cap-list" aria-label="Included capabilities">
+        <li><strong>4 G2 Modes</strong><span>Conv, Conf, Presenter, Bridge</span></li>
+        <li><strong>4-Gesture Input</strong><span>Up, down, click, double-click</span></li>
+        <li><strong>Deepgram + MiniMax</strong><span>Real streaming STT &amp; replies</span></li>
+        <li><strong>Telegram Read &amp; Write</strong><span>Push cards &amp; pull live cues</span></li>
+      </ul>
+      <form id="gate-form" class="gate-form">
         <label for="code">Access code</label>
         <input id="code" name="code" type="password" autocomplete="current-password" required minlength="8" maxlength="128">
-        <button type="submit" class="primary">Enter</button>
+        <button type="submit" class="primary">Enter Session</button>
         <p id="gate-error" class="error" role="alert" hidden></p>
       </form>
     </section>
 
     <div id="app" class="device" hidden>
       <div class="lens-col" aria-label="Emulated G2 glasses">
-        <div id="hud" class="hud" role="log" aria-live="polite" aria-label="G2 glasses display"></div>
+        <section class="g2-bezel" aria-label="Even Realities G2 optical waveguide preview">
+          <div class="bezel-bar">
+            <span class="bezel-spec">EVEN G2 · 576×288 MONOCHROME</span>
+            <span id="bezel-input" class="bezel-echo">READY</span>
+          </div>
+          <div id="hud" class="hud" role="log" aria-live="polite" aria-label="G2 glasses display"></div>
+          <div class="bezel-foot">
+            <span id="bezel-mode">HUB</span>
+            <span id="bezel-pair">EN→JA · B1 · NETWK</span>
+          </div>
+        </section>
 
         <div class="gestures" role="group" aria-label="G2 gestures (temple / ring)">
-          <button type="button" data-gesture="up" aria-label="Up (arrow up)"><span class="ico">▲</span>up</button>
-          <button type="button" data-gesture="down" aria-label="Down (arrow down)"><span class="ico">▼</span>down</button>
-          <button type="button" data-gesture="click" aria-label="Click (Enter)"><span class="ico">●</span>click</button>
-          <button type="button" data-gesture="double_click" aria-label="Double click (Shift + Enter)"><span class="ico">●●</span>double</button>
+          <button type="button" data-gesture="up" aria-label="Up (arrow up)"><span class="ico">▲</span><span>up</span></button>
+          <button type="button" data-gesture="down" aria-label="Down (arrow down)"><span class="ico">▼</span><span>down</span></button>
+          <button type="button" data-gesture="click" aria-label="Click (Enter)"><span class="ico">●</span><span>click</span></button>
+          <button type="button" data-gesture="double_click" aria-label="Double click (Shift + Enter)"><span class="ico">●●</span><span>double</span></button>
         </div>
         <p class="hint muted">Same four inputs as the official simulator. Keyboard: ↑ ↓ Enter, Shift+Enter = double click.</p>
+
+        <div class="quick-bar" aria-label="Quick mode and language controls">
+          <div class="mode-pills" role="group" aria-label="Active G2 screen">
+            <button type="button" data-mode="hub" aria-pressed="true">Hub</button>
+            <button type="button" data-mode="conversation" aria-pressed="false">Conv</button>
+            <button type="button" data-mode="conference" aria-pressed="false">Conf</button>
+            <button type="button" data-mode="presenter" aria-pressed="false">Pres</button>
+            <button type="button" data-mode="bridge" aria-pressed="false">Bridge</button>
+          </div>
+          <div class="quick-selects">
+            <select id="quick-pair" aria-label="Language pair">
+              <option value="0">EN→JA</option>
+              <option value="1">EN→ES</option>
+              <option value="2">EN→DE</option>
+              <option value="3">EN→FR</option>
+              <option value="4">ES→EN</option>
+              <option value="5">ES→JA</option>
+            </select>
+            <select id="quick-level" aria-label="CEFR level">
+              <option value="0">A2</option>
+              <option value="1" selected>B1</option>
+              <option value="2">B2</option>
+              <option value="3">C1</option>
+            </select>
+          </div>
+        </div>
 
         <div class="micbar">
           <button type="button" id="mic" class="primary" aria-pressed="false">🎙 Glasses mic: off</button>
@@ -47,7 +110,7 @@
             <div><dt>Total</dt><dd id="m-total">—</dd></div>
           </dl>
         </div>
-        <p id="input-note" class="muted" role="status"></p>
+        <p id="input-note" class="muted note-line" role="status"></p>
       </div>
 
       <div class="side-col">
@@ -59,6 +122,10 @@
             </label>
             <button type="submit">Send</button>
           </form>
+          <div class="prompt-group">
+            <p class="prompt-label">One-click live utterances (streams real MiniMax-M3)</p>
+            <div id="quick-prompts" class="prompt-chips" role="group" aria-label="Sample utterances for active language"></div>
+          </div>
           <label class="file">Audio clip (≤ 90 s, transcribed by Deepgram Nova-3)
             <input id="file" type="file" accept="audio/*">
           </label>
@@ -66,12 +133,26 @@
 
         <details class="panel" open>
           <summary>Telegram Sync (Read &amp; Write)</summary>
-          <p id="tg-state" class="muted">Checking Telegram Bot status…</p>
-          <div class="row">
+          <div class="tg-status-row">
+            <span id="tg-dot" class="status-dot" data-tone="muted" aria-hidden="true"></span>
+            <p id="tg-state" class="muted">Checking Telegram Bot status…</p>
+          </div>
+          <p class="tg-cmds"><strong>Read:</strong> <code>/cue</code> <code>/context</code> <code>/phrase</code> <code>/scenario</code> · <strong>Write:</strong> Active card or structured Session Briefing</p>
+          <div class="row action-buttons">
             <button type="button" id="tg-sync">Sync from Telegram</button>
             <button type="button" id="tg-send">Send Card</button>
             <button type="button" id="tg-briefing" class="primary">Send Session Briefing</button>
           </div>
+        </details>
+
+        <details class="panel" id="tour-panel" open>
+          <summary>Judge Walkthrough</summary>
+          <ol id="tour-list" class="tour-list">
+            <li data-step="mode" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Open a G2 mode (<code>▲ ▼ ●</code> or mode pill)</span></li>
+            <li data-step="turn" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Stream a live turn (mic, WAV clip, or live utterance)</span></li>
+            <li data-step="telegram" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Test Read &amp; Write (save phrase, Takeaways, or Telegram)</span></li>
+            <li data-step="back" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Return to Hub hands-free (<code>●● double-click</code>)</span></li>
+          </ol>
         </details>
 
         <details class="panel">
