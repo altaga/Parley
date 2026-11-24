@@ -326,7 +326,7 @@ function render() {
     nodes.push(el('hfoot', state.toast || 'Tap refresh · Up TG · Down clear · 2x Home'));
   } else if (state.screen === 'conference') {
     const view = state.confView === 'live' ? 'LIVE' : 'SUMMARY';
-    nodes.push(el('hline', `PARLEY · CONFERENCE · ${view} | ${micBadge()} · ${pairTag()}${lat}${busy}`));
+    nodes.push(el('hline', `CONF · ${view} | ${micBadge()} · ${pairTag()}${lat}${busy}`));
     if (state.confView === 'takeaways') {
       const t = state.takeaways;
       const rows = t
