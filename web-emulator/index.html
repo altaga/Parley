@@ -102,6 +102,22 @@
           </div>
         </div>
 
+        <div id="prompter-bar" class="prompter-bar" aria-label="Teleprompter speed and text size" hidden>
+          <button type="button" id="prompter-play" class="primary" aria-pressed="false">▶ Auto-scroll</button>
+          <div class="prompter-groups">
+            <div class="prompter-seg" role="group" aria-label="Teleprompter speed">
+              <button type="button" data-speed="0" aria-pressed="false">Slow</button>
+              <button type="button" data-speed="1" aria-pressed="true">Normal</button>
+              <button type="button" data-speed="2" aria-pressed="false">Fast</button>
+            </div>
+            <div class="prompter-seg" role="group" aria-label="Teleprompter text size">
+              <button type="button" data-font="0" aria-pressed="false">S</button>
+              <button type="button" data-font="1" aria-pressed="true">M</button>
+              <button type="button" data-font="2" aria-pressed="false">L</button>
+            </div>
+          </div>
+        </div>
+
         <div class="micbar">
           <button type="button" id="mic" class="primary" aria-pressed="false">🎙 Glasses mic: off</button>
           <dl id="metrics" class="metrics" aria-label="Last turn latency">
@@ -149,7 +165,7 @@
           <ol id="tour-list" class="tour-list">
             <li data-step="mode" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Switch glasses modes (Live Chat, Conference, Teleprompter, Rescue)</span></li>
             <li data-step="turn" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Stream a live turn (mic, WAV clip, or live utterance)</span></li>
-            <li data-step="telegram" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Test Read &amp; Write (save phrase, Takeaways, or Telegram)</span></li>
+            <li data-step="telegram" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Test Telegram Read &amp; Write (Sync or Send Card)</span></li>
             <li data-step="back" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Return to Glasses Home (<code>●● double-click</code>)</span></li>
           </ol>
         </details>

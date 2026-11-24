@@ -75,6 +75,18 @@ const GESTURE_LABELS = {
   double_click: '●● DOUBLE',
 };
 
+const PROMPTER_SPEEDS = [
+  { label: 'Slow', ms: 5000 },
+  { label: 'Normal', ms: 3200 },
+  { label: 'Fast', ms: 1800 },
+];
+
+const PROMPTER_FONTS = [
+  { id: 'sm', label: 'S' },
+  { id: 'md', label: 'M' },
+  { id: 'lg', label: 'L' },
+];
+
 const state = {
   screen: 'conversation',
   hubCursor: 0,
@@ -82,6 +94,9 @@ const state = {
   levelIdx: 1,
   pairIdx: 0,
   cueIdx: 0,
+  prompterPlaying: false,
+  prompterSpeedIdx: 1,
+  prompterFontIdx: 1,
   convCursor: 0,
   confOffset: 0,
   confView: 'live',
@@ -116,6 +131,7 @@ let recognition = null;
 let fileTimers = [];
 let toastTimer = null;
 let echoTimer = null;
+let prompterTimer = null;
 let renderedPromptLang = '';
 
 const cfg = () => ({
@@ -213,6 +229,25 @@ function syncControls() {
   if (qp) qp.value = String(state.pairIdx);
   if (ql) ql.value = String(state.levelIdx);
 
+  const hud = $('hud');
+  const pb = $('prompter-bar');
+  if (pb) pb.hidden = state.screen !== 'presenter';
+  if (hud) {
+    if (state.screen === 'presenter') hud.dataset.font = PROMPTER_FONTS[state.prompterFontIdx]?.id || 'md';
+    else delete hud.dataset.font;
+  }
+  const playBtn = $('prompter-play');
+  if (playBtn) {
+    playBtn.textContent = state.prompterPlaying ? '❚❚ Pause' : '▶ Auto-scroll';
+    playBtn.setAttribute('aria-pressed', state.prompterPlaying ? 'true' : 'false');
+  }
+  document.querySelectorAll('[data-speed]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', Number(btn.dataset.speed) === state.prompterSpeedIdx ? 'true' : 'false');
+  });
+  document.querySelectorAll('[data-font]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', Number(btn.dataset.font) === state.prompterFontIdx ? 'true' : 'false');
+  });
+
   for (const [step, done] of Object.entries(tour)) {
     const li = document.querySelector(`#tour-list li[data-step="${step}"]`);
     if (!li) continue;
@@ -266,66 +301,56 @@ function render() {
     nodes.push(el('hline', `PARLEY · LIVE CHAT · ${LEVELS[state.levelIdx]} | ${micBadge()}${lat}${busy}`));
     nodes.push(
       box(
-        [
-          line(heard ? `Other: ${heard}` : 'Listening for conversation…', 'one'),
-          line(state.gloss ? `Gloss: ${state.gloss}` : 'Tap below to refresh or send to Telegram.', 'one dim'),
-        ],
+        [line(state.gloss || (heard ? `Other: ${heard}` : 'Listening for speech…'), state.gloss ? 'hot' : 'dim')],
         true,
       ),
     );
-    const allRows = [
-      ...state.sugs.map((s, i) => `${i + 1}. ${s || (i === 0 ? 'Listening for natural reply…' : i === 1 ? 'Waiting for next clause…' : 'Speak or enter a turn')}`),
-      'Refresh phrasing',
-      'Send Session Briefing to Telegram',
+    const hasReplies = state.sugs.some(Boolean);
+    const placeholders = [
+      'Natural reply ideas appear here…',
+      'Speak or pick an utterance on the right',
+      'Zero scrolling needed — glance and reply',
     ];
-    const winStart = Math.max(0, Math.min(state.convCursor - 2, allRows.length - 4));
-    const visible = allRows.slice(winStart, winStart + 4);
     nodes.push(
       box(
-        visible.map((t, i) => {
-          const idx = winStart + i;
-          return line(`${idx === state.convCursor ? '> ' : '  '}${t}`, `one ${idx === state.convCursor ? 'hot' : ''}`);
-        }),
+        state.sugs.map((s, i) => line(`${i + 1}. ${s || placeholders[i]}`, `one ${hasReplies && s ? 'hot' : 'dim'}`)),
       ),
     );
-    nodes.push(el('hfoot', state.toast || 'Up/Down pick · Tap action · 2x-tap Home'));
+    nodes.push(el('hfoot', state.toast || 'Tap refresh · Up send TG · Down clear · 2x-tap Home'));
   } else if (state.screen === 'conference') {
-    const view = state.confView === 'live' ? 'LIVE' : 'TAKEAWAYS';
+    const view = state.confView === 'live' ? 'LIVE' : 'SUMMARY';
     nodes.push(el('hline', `PARLEY · CONFERENCE · ${view} | ${micBadge()} · ${pairTag()}${lat}${busy}`));
     if (state.confView === 'takeaways') {
       const t = state.takeaways;
       const rows = t
         ? [...t.bullets.slice(0, 2).map((b) => line(`- ${b}`, 'hot')), ...t.questions.slice(0, 2).map((q) => line(`Q: ${q}`))]
-        : [line('Generating takeaways…', 'dim')];
+        : [line('Generating summary & Q&A…', 'dim')];
       nodes.push(box(rows));
-      nodes.push(el('hfoot', state.toast || 'Up/Down Send TG · Tap Live · 2x-tap Home'));
+      nodes.push(el('hfoot', state.toast || 'Up/Down send TG · Tap live · 2x-tap Home'));
     } else {
       const end = state.conf.length - state.confOffset;
-      const lines = state.conf.slice(Math.max(0, end - 4), end);
+      const lines = state.conf.slice(Math.max(0, end - 5), end);
       const rows = lines.map((t, i) => line(t, i === lines.length - 1 ? 'hot' : ''));
-      if (state.term) rows.push(line(`[Terms: ${state.term}]`, 'dim one'));
       if (rows.length === 0) rows.push(line(heard || 'Waiting for speaker audio in hall…', 'dim'), line('Keep eyes on the slides.', 'dim'));
       nodes.push(box(rows));
-      nodes.push(el('hfoot', 'Tap Takeaways & Q&A · Up/Down scroll · 2x-tap Home'));
+      nodes.push(el('hfoot', state.toast || 'Up/Down scroll · Tap summary · 2x-tap Home'));
     }
   } else if (state.screen === 'presenter') {
-    nodes.push(el('hline', `PARLEY · TELEPROMPTER · ${state.cueIdx + 1}/${state.cues.length} | ${micBadge()}${busy}`));
+    const speed = PROMPTER_SPEEDS[state.prompterSpeedIdx] || PROMPTER_SPEEDS[1];
+    const font = PROMPTER_FONTS[state.prompterFontIdx] || PROMPTER_FONTS[1];
     nodes.push(
-      box(
-        [
-          line(`NOW: ${state.cues[state.cueIdx] ?? ''}`, 'hot'),
-          line(`NEXT: ${state.cues[state.cueIdx + 1] ?? '(end of script)'}`, 'dim'),
-        ],
-        true,
+      el(
+        'hline',
+        `PARLEY · TELEPROMPTER · ${state.cueIdx + 1}/${state.cues.length} · ${speed.label.toUpperCase()} · ${font.label} | ${state.prompterPlaying ? 'PLAY' : 'PAUSE'}`,
       ),
     );
-    const rows = [line(`Q: ${heard || 'Waiting for audience question…'}`, 'dim')];
-    state.sugs.forEach((s, i) => {
-      if (s) rows.push(line(`${i + 1}. ${s}`, 'one'));
-    });
-    if (state.gloss) rows.splice(1, 0, line(state.gloss, 'dim one'));
-    nodes.push(box(rows));
-    nodes.push(el('hfoot', state.toast || 'Up/Down cue · Tap Q&A bridge · 2x-tap Home'));
+    nodes.push(
+      box([
+        line(`NOW: ${state.cues[state.cueIdx] ?? ''}`, 'hot prompter-now'),
+        line(`NEXT: ${state.cues[state.cueIdx + 1] ?? '(end of script)'}`, 'dim'),
+      ]),
+    );
+    nodes.push(el('hfoot', state.toast || 'Tap play/pause · Up/Down step · 2x-tap Home'));
   } else if (state.screen === 'bridge') {
     nodes.push(el('hline', `PARLEY · RESCUE · ${LEVELS[state.levelIdx]} | ${micBadge()}${busy}`));
     const rows = [];
@@ -618,7 +643,48 @@ async function sendBriefing() {
   render();
 }
 
+function stopPrompter() {
+  if (prompterTimer) {
+    clearInterval(prompterTimer);
+    prompterTimer = null;
+  }
+  state.prompterPlaying = false;
+}
+
+function startPrompterInterval() {
+  if (prompterTimer) clearInterval(prompterTimer);
+  const speed = PROMPTER_SPEEDS[state.prompterSpeedIdx] || PROMPTER_SPEEDS[1];
+  prompterTimer = setInterval(() => {
+    if (state.screen !== 'presenter' || !state.prompterPlaying) {
+      stopPrompter();
+      render();
+      return;
+    }
+    if (state.cueIdx + 1 >= state.cues.length) {
+      stopPrompter();
+      toast('End of script');
+      render();
+      return;
+    }
+    state.cueIdx += 1;
+    render();
+  }, speed.ms);
+}
+
+function togglePrompter() {
+  if (state.screen !== 'presenter') return;
+  if (state.prompterPlaying) {
+    stopPrompter();
+  } else {
+    if (state.cueIdx >= state.cues.length - 1) state.cueIdx = 0;
+    state.prompterPlaying = true;
+    startPrompterInterval();
+  }
+  render();
+}
+
 function resetScreenState() {
+  stopPrompter();
   Object.assign(state, {
     heard: '',
     interim: '',
@@ -643,6 +709,7 @@ function resetScreenState() {
 function openMode(modeId) {
   if (modeId === 'hub') {
     const wasInMode = state.screen !== 'hub';
+    stopPrompter();
     state.screen = 'hub';
     abortCtl?.abort();
     if (wasInMode) tour.back = true;
@@ -687,6 +754,7 @@ function gesture(kind) {
     return;
   }
   if (kind === 'double_click') {
+    stopPrompter();
     state.screen = 'hub';
     abortCtl?.abort();
     tour.back = true;
@@ -695,21 +763,18 @@ function gesture(kind) {
   }
 
   if (s === 'conversation') {
-    if (kind === 'up') state.convCursor = (state.convCursor + 4) % 5;
-    else if (kind === 'down') state.convCursor = (state.convCursor + 1) % 5;
-    else if (kind === 'click') {
-      if (state.convCursor === 3) {
-        if (state.lastUtterance) void runTurn(state.lastUtterance, { record: false });
-        else toast('Nothing to refresh yet');
-      } else if (state.convCursor === 4) {
-        void sendBriefing();
-        return;
-      } else if (state.sugs[state.convCursor]) {
-        tour.telegram = true;
-        toast('Saved to phrasebook');
-        logLine('you', `Saved: ${state.sugs[state.convCursor]}`);
-        state.history.push({ speaker: 'self', text: state.sugs[state.convCursor] });
-      }
+    if (kind === 'click') {
+      if (state.lastUtterance) void runTurn(state.lastUtterance, { record: false });
+      else toast('Speak or pick an utterance first');
+    } else if (kind === 'up') {
+      void sendTelegram();
+      return;
+    } else if (kind === 'down') {
+      state.heard = '';
+      state.interim = '';
+      state.gloss = '';
+      state.sugs = ['', '', ''];
+      toast('Cleared');
     }
   } else if (s === 'conference') {
     if (kind === 'click') {
@@ -726,9 +791,16 @@ function gesture(kind) {
       state.confOffset = Math.max(0, Math.min(Math.max(0, state.conf.length - 1), state.confOffset + dir));
     }
   } else if (s === 'presenter') {
-    if (kind === 'up') state.cueIdx = (state.cueIdx - 1 + state.cues.length) % state.cues.length;
-    else if (kind === 'down') state.cueIdx = (state.cueIdx + 1) % state.cues.length;
-    else if (kind === 'click') void runTurn(state.lastUtterance || 'Can you explain that point in more detail?', { record: false });
+    if (kind === 'up') {
+      stopPrompter();
+      state.cueIdx = (state.cueIdx - 1 + state.cues.length) % state.cues.length;
+    } else if (kind === 'down') {
+      stopPrompter();
+      state.cueIdx = (state.cueIdx + 1) % state.cues.length;
+    } else if (kind === 'click') {
+      togglePrompter();
+      return;
+    }
   } else if (s === 'bridge') {
     if (kind === 'click') void runTurn(state.lastUtterance || 'I need a natural phrase to keep the conversation going.', { record: false });
     else if (kind === 'up') {
@@ -949,6 +1021,26 @@ $('quick-level')?.addEventListener('change', (e) => {
     render();
   }
 });
+$('prompter-play')?.addEventListener('click', () => togglePrompter());
+document.querySelectorAll('[data-speed]').forEach((b) =>
+  b.addEventListener('click', () => {
+    const idx = Number(b.dataset.speed);
+    if (Number.isInteger(idx) && idx >= 0 && idx < PROMPTER_SPEEDS.length) {
+      state.prompterSpeedIdx = idx;
+      if (state.prompterPlaying) startPrompterInterval();
+      render();
+    }
+  }),
+);
+document.querySelectorAll('[data-font]').forEach((b) =>
+  b.addEventListener('click', () => {
+    const idx = Number(b.dataset.font);
+    if (Number.isInteger(idx) && idx >= 0 && idx < PROMPTER_FONTS.length) {
+      state.prompterFontIdx = idx;
+      render();
+    }
+  }),
+);
 document.addEventListener('keydown', (e) => {
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
   if (e.key === 'ArrowUp') {
