@@ -38,6 +38,8 @@ export function mountCompanionUi(controller: ParleyController): void {
   const tgStatusEl = byId<HTMLSpanElement>('tg-status');
   const tgSyncBtn = byId<HTMLButtonElement>('btn-tg-sync');
   const tgSendBtn = byId<HTMLButtonElement>('btn-tg-send');
+  const tgBriefingBtn = byId<HTMLButtonElement>('btn-tg-briefing');
+  const tgPreviewEl = byId<HTMLUListElement>('tg-briefing-preview');
   const phraseCountEl = byId<HTMLSpanElement>('phrase-count');
   const phraseListEl = byId<HTMLUListElement>('phrase-list');
   const logEl = byId<HTMLUListElement>('event-log');
@@ -136,6 +138,10 @@ export function mountCompanionUi(controller: ParleyController): void {
     controller.sendActiveToTelegram();
   });
 
+  tgBriefingBtn?.addEventListener('click', () => {
+    controller.sendSessionBriefingToTelegram();
+  });
+
   function render(snap: ControllerSnapshot): void {
     if (badgeEl) {
       badgeEl.textContent = snap.bridgeStatus;
@@ -159,6 +165,38 @@ export function mountCompanionUi(controller: ParleyController): void {
             ? `@${snap.telegramBotUsername} connected`
             : 'Bot connected'
           : 'Not configured (server/.env)';
+    }
+
+    if (tgPreviewEl) {
+      const b = snap.latestBriefing;
+      if (!b) {
+        tgPreviewEl.replaceChildren();
+      } else {
+        const rows: HTMLElement[] = [];
+        const addRow = (tag: string, text: string) => {
+          const li = document.createElement('li');
+          li.className = 'event-item';
+          const lbl = document.createElement('span');
+          lbl.className = 'event-label';
+          lbl.textContent = text;
+          const badge = document.createElement('span');
+          badge.className = 'event-time mono';
+          badge.textContent = tag;
+          li.append(lbl, badge);
+          rows.push(li);
+        };
+        addRow('TITLE', b.title);
+        for (const s of b.summary) addRow('SUMMARY', s);
+        for (const c of b.contacts) {
+          addRow(
+            'CONTACT',
+            `${c.name}${c.roleOrCompany ? ` (${c.roleOrCompany})` : ''}${c.contact ? ` — ${c.contact}` : ''}`,
+          );
+        }
+        for (const a of b.actionItems) addRow('ACTION', a);
+        if (b.followUpDraft) addRow('DRAFT', b.followUpDraft);
+        tgPreviewEl.replaceChildren(...rows);
+      }
     }
 
     for (const btn of modeButtons) {

@@ -141,6 +141,7 @@ export function getHubMenuItems(state: HudRenderState): HubMenuItem[] {
     { id: 'action:mic', label: `Mic: ${state.micSource.toUpperCase()} (tap to toggle)` },
     { id: 'action:lang', label: `Lang: ${state.nativeLang.toUpperCase()} -> ${state.targetLang.toUpperCase()}` },
     { id: 'action:telegram_sync', label: 'Telegram: Sync Cues & Context' },
+    { id: 'action:telegram_briefing', label: 'Telegram: Send Session Briefing' },
   ];
 }
 
@@ -331,7 +332,7 @@ export function buildHudLayout(state: HudRenderState): { screenKey: string; layo
         `2. ${state.suggestions[1] || 'Waiting for next clause…'}`,
         `3. ${state.suggestions[2] || 'Speak or enter a phrase in Companion.'}`,
         'Refresh / New phrasing angle',
-        'Send #1 + Gloss to Telegram',
+        'Send Session Briefing to Telegram',
       ];
       const suggestionsBody = renderWindowedMenu(choiceItems, state.convCursor, 4, HEADER_W, 5);
       const footer = state.savedToast || 'Up/Down pick · Tap save/refresh/TG · 2x-tap hub';

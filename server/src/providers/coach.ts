@@ -4,6 +4,8 @@ import {
   buildSystemPrompt,
   LANG_NAMES,
   type ConversationTurn,
+  type ExtractedContact,
+  type SessionBriefing,
   type SessionConfig,
 } from '../domain/protocol.js';
 import { safeFetch } from '../lib/safeFetch.js';
@@ -35,6 +37,12 @@ export interface CoachProvider {
     config: SessionConfig,
     signal: AbortSignal,
   ): Promise<TakeawaysResult>;
+  generateSessionBriefing(
+    history: ReadonlyArray<ConversationTurn>,
+    savedPhrases: ReadonlyArray<string>,
+    config: SessionConfig,
+    signal: AbortSignal,
+  ): Promise<SessionBriefing>;
 }
 
 export class CoachNotConfiguredError extends Error {
@@ -267,6 +275,82 @@ export function parseCoachLine(
   }
 }
 
+function isCleanBriefingDraft(draft: string, targetLang?: SessionConfig['targetLang']): boolean {
+  if (!draft || FOREIGN_SCRIPTS.test(draft)) return false;
+  if (targetLang === 'ja') {
+    if (SIMPLIFIED_ONLY.test(draft) || CHINESE_WORDS.test(draft) || DECORATIVE_SYMBOLS.test(draft)) {
+      return false;
+    }
+    const stripped = draft.replace(/@[A-Za-z0-9_]+/g, '');
+    if (/(?:^|\s)[A-Za-z]{2,}\s*[:：]/.test(stripped)) return false;
+    if (/\b[a-z]{3,}\b/.test(stripped)) return false;
+    if (!/[\u3040-\u30ff]/.test(stripped)) return false;
+    const han = draft.match(/[\u4e00-\u9fff]/g) ?? [];
+    if (JIS_KANJI.size > 1000 && han.some((c) => !JIS_KANJI.has(c))) return false;
+  } else if (targetLang && /[\u3040-\u30ff\u4e00-\u9fff]/.test(draft)) {
+    return false;
+  }
+  return true;
+}
+
+/** Parses and sanitizes structured JSON output for `SessionBriefing` (strips `<think>` and code fences). */
+export function parseSessionBriefingJson(rawText: string, targetLang?: SessionConfig['targetLang']): SessionBriefing {
+  const cleaned = stripThinking(rawText)
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  const firstBrace = cleaned.indexOf('{');
+  const lastBrace = cleaned.lastIndexOf('}');
+  const jsonSlice = firstBrace >= 0 && lastBrace > firstBrace ? cleaned.slice(firstBrace, lastBrace + 1) : cleaned;
+
+  const parsed = JSON.parse(jsonSlice) as Record<string, unknown>;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Model returned non-object session briefing.');
+  }
+
+  const cleanStr = (val: unknown, maxLen: number): string =>
+    typeof val === 'string' ? val.replace(/[\r\n\t]+/g, ' ').trim().slice(0, maxLen) : '';
+  const cleanStrArray = (val: unknown, maxItems: number, maxLen: number): string[] =>
+    Array.isArray(val)
+      ? val.map((item) => cleanStr(item, maxLen)).filter(Boolean).slice(0, maxItems)
+      : [];
+
+  const title = cleanStr(parsed.title, 100);
+  const summary = cleanStrArray(parsed.summary, 4, 180);
+  const actionItems = cleanStrArray(parsed.actionItems, 5, 160);
+  const keyTerms = cleanStrArray(parsed.keyTerms, 6, 80);
+  const rawDraft = cleanStr(parsed.followUpDraft, 220);
+  const followUpDraft = rawDraft && isCleanBriefingDraft(rawDraft, targetLang) ? rawDraft : undefined;
+
+  const contacts: ExtractedContact[] = Array.isArray(parsed.contacts)
+    ? parsed.contacts
+        .slice(0, 6)
+        .flatMap((c): ExtractedContact[] => {
+          if (!c || typeof c !== 'object') return [];
+          const rec = c as Record<string, unknown>;
+          const name = cleanStr(rec.name, 80);
+          if (!name) return [];
+          const roleOrCompany = cleanStr(rec.roleOrCompany, 100) || undefined;
+          const contact = cleanStr(rec.contact, 120) || undefined;
+          return [{ name, ...(roleOrCompany ? { roleOrCompany } : {}), ...(contact ? { contact } : {}) }];
+        })
+    : [];
+
+  if (!title && summary.length === 0) {
+    throw new Error('Model returned empty session briefing.');
+  }
+
+  return {
+    title: title || 'Session Briefing',
+    summary,
+    contacts,
+    actionItems,
+    keyTerms,
+    ...(followUpDraft ? { followUpDraft } : {}),
+  };
+}
+
 /** Fail-closed coach provider when `MINIMAX_API_KEY` is missing. */
 export class UnconfiguredCoachProvider implements CoachProvider {
   readonly providerName = 'unconfigured';
@@ -276,6 +360,10 @@ export class UnconfiguredCoachProvider implements CoachProvider {
   }
 
   async generateTakeaways(): Promise<TakeawaysResult> {
+    throw new CoachNotConfiguredError();
+  }
+
+  async generateSessionBriefing(): Promise<SessionBriefing> {
     throw new CoachNotConfiguredError();
   }
 }
@@ -475,6 +563,53 @@ export class MiniMaxCoachProvider implements CoachProvider {
     }
   }
 
+  private async requestAnthropicMessage(
+    systemPrompt: string,
+    userPrompt: string,
+    maxTokens: number,
+    temperature: number,
+  ): Promise<string> {
+    if (!this.apiKey) throw new CoachNotConfiguredError();
+
+    const opts = buildMiniMaxRequestOptions(this.model);
+    const response = await safeFetch(this.anthropicUrl, {
+      method: 'POST',
+      allowedHosts: this.config.upstreamAllowedHosts,
+      timeoutMs: 15_000,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': this.apiKey,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model: this.model,
+        stream: false,
+        temperature,
+        max_tokens: maxTokens,
+        system: systemPrompt,
+        messages: [{ role: 'user', content: userPrompt }],
+        ...opts.anthropicReasoning,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`MiniMax request failed (${response.status})`);
+    }
+
+    const data = (await response.json()) as {
+      content?: Array<{ type?: string; text?: string }>;
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    return (
+      data.content
+        ?.filter((block) => block.type === 'text' && typeof block.text === 'string')
+        .map((block) => block.text)
+        .join('\n') ??
+      data.choices?.[0]?.message?.content ??
+      ''
+    );
+  }
+
   async generateTakeaways(
     history: ReadonlyArray<ConversationTurn>,
     sessionConfig: SessionConfig,
@@ -498,46 +633,12 @@ export class MiniMaxCoachProvider implements CoachProvider {
       `questions the listener can ask the speaker in ${LANG_NAMES[sessionConfig.targetLang]} (prefix Q:). ` +
       `Each line must be under 64 characters. No markdown, no other language.`;
 
-    const response = await safeFetch(this.anthropicUrl, {
-      method: 'POST',
-      allowedHosts: this.config.upstreamAllowedHosts,
-      timeoutMs: 15_000,
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': this.apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: this.model,
-        stream: false,
-        temperature: 0.25,
-        max_tokens: opts.takeawaysMaxTokens,
-        system: systemPrompt,
-        messages: [
-          {
-            role: 'user',
-            content: `Talk transcript:\n${joined}\n\nReminder: B: lines in ${LANG_NAMES[sessionConfig.nativeLang]}, Q: lines in ${LANG_NAMES[sessionConfig.targetLang]}.`,
-          },
-        ],
-        ...opts.anthropicReasoning,
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`Takeaways generation failed (${response.status})`);
-    }
-
-    const data = (await response.json()) as {
-      content?: Array<{ type?: string; text?: string }>;
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const rawText =
-      data.content
-        ?.filter((block) => block.type === 'text' && typeof block.text === 'string')
-        .map((block) => block.text)
-        .join('\n') ??
-      data.choices?.[0]?.message?.content ??
-      '';
+    const rawText = await this.requestAnthropicMessage(
+      systemPrompt,
+      `Talk transcript:\n${joined}\n\nReminder: B: lines in ${LANG_NAMES[sessionConfig.nativeLang]}, Q: lines in ${LANG_NAMES[sessionConfig.targetLang]}.`,
+      opts.takeawaysMaxTokens,
+      0.25,
+    );
     const content = stripThinking(rawText);
 
     const bullets: string[] = [];
@@ -559,6 +660,46 @@ export class MiniMaxCoachProvider implements CoachProvider {
     }
 
     return { bullets, questions };
+  }
+
+  async generateSessionBriefing(
+    history: ReadonlyArray<ConversationTurn>,
+    savedPhrases: ReadonlyArray<string>,
+    sessionConfig: SessionConfig,
+    _signal: AbortSignal,
+  ): Promise<SessionBriefing> {
+    if (!this.apiKey) throw new CoachNotConfiguredError();
+
+    const recentTurns = history
+      .slice(-24)
+      .map((t) => `${t.speaker === 'self' ? 'Wearer' : 'Speaker'}: ${t.text.trim()}`)
+      .filter(Boolean);
+    if (recentTurns.length === 0) {
+      throw new Error('No conversation or conference transcript captured yet to summarize.');
+    }
+
+    const nativeName = LANG_NAMES[sessionConfig.nativeLang];
+    const targetName = LANG_NAMES[sessionConfig.targetLang];
+    const phrasesBlock = savedPhrases.length > 0 ? `\nSaved phrases:\n- ${savedPhrases.slice(0, 6).join('\n- ')}` : '';
+    const contextLine = sessionConfig.customContext ? `\nEvent context: ${sessionConfig.customContext}` : '';
+
+    const systemPrompt = [
+      'You are Parley Dossier Extractor. Output ONLY valid JSON (no markdown fences, no commentary).',
+      'Schema:',
+      '{"title":"string","summary":["string"],"contacts":[{"name":"string","roleOrCompany":"string","contact":"string"}],"actionItems":["string"],"keyTerms":["string"],"followUpDraft":"string"}',
+      `Write "title", "summary" (2-3 short crisp bullets under 110 chars each), and "actionItems" in ${nativeName}.`,
+      `Write "followUpDraft" (1 polite short direct message under 140 chars for ${sessionConfig.scenario} / CEFR ${sessionConfig.level}; no "Subject:" header, no mixed English words or simplified Chinese) strictly in natural ${targetName}.`,
+      'STRICT ANTI-HALLUCINATION RULE: Populate "contacts" (names, companies/roles, emails, @handles, URLs) and "actionItems" ONLY if explicitly mentioned in the transcript. Use [] when none exist.',
+    ].join('\n');
+
+    const rawText = await this.requestAnthropicMessage(
+      systemPrompt,
+      `Mode: ${sessionConfig.mode} | Scenario: ${sessionConfig.scenario}${contextLine}\n\nTranscript:\n${recentTurns.join('\n')}${phrasesBlock}`,
+      360,
+      0.15,
+    );
+
+    return parseSessionBriefingJson(rawText, sessionConfig.targetLang);
   }
 }
 

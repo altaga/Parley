@@ -94,6 +94,16 @@ describe('/ws/session streaming, security & Telegram integration', () => {
           questions: ['How do you benchmark power draw on device?'],
         };
       },
+      async generateSessionBriefing() {
+        return {
+          title: 'BLE Tradeoffs Meetup',
+          summary: ['Discussed BLE memory limits and delta streaming.'],
+          contacts: [{ name: 'Alex Chen', roleOrCompany: 'CTO @ WearSync', contact: 'alex@wearsync.io' }],
+          actionItems: ['Share memory profiling trace'],
+          keyTerms: ['BLE', 'Delta compression'],
+          followUpDraft: 'Great chatting today, Alex—sending the memory trace shortly.',
+        };
+      },
     };
 
     const testSttFactory = (
@@ -194,6 +204,17 @@ describe('/ws/session streaming, security & Telegram integration', () => {
       );
       const sentEvts = await sentWait;
       assert.ok(sentEvts.some((e) => e.type === 'telegram_sent' && e.messageId === 77));
+
+      const briefingWait = collectUntil(
+        sock,
+        (evts) => evts.some((e) => e.type === 'briefing_ready') && evts.some((e) => e.type === 'telegram_sent'),
+      );
+      sock.ws.send(JSON.stringify({ type: 'telegram_send_briefing' }));
+      const briefingEvts = await briefingWait;
+      const readyEvt = briefingEvts.find((e) => e.type === 'briefing_ready');
+      assert.ok(readyEvt && readyEvt.type === 'briefing_ready');
+      assert.equal(readyEvt.telegramSent, true);
+      assert.equal(readyEvt.briefing.contacts[0]?.name, 'Alex Chen');
     } finally {
       sock.ws.close();
     }

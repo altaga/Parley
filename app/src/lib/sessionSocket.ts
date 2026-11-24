@@ -25,6 +25,21 @@ export interface TelegramSyncResultPayload {
   ignoredCount: number;
 }
 
+export interface ExtractedContact {
+  name: string;
+  roleOrCompany?: string;
+  contact?: string;
+}
+
+export interface SessionBriefing {
+  title: string;
+  summary: string[];
+  contacts: ExtractedContact[];
+  actionItems: string[];
+  keyTerms: string[];
+  followUpDraft?: string;
+}
+
 export type ServerStreamEvent =
   | {
       type: 'session_ready';
@@ -41,6 +56,7 @@ export type ServerStreamEvent =
   | { type: 'conference_takeaways'; bullets: string[]; questions: string[] }
   | { type: 'bridge_alert'; turnId: number; note: string; suggestions: string[] }
   | { type: 'telegram_sent'; kind: string; messageId: number }
+  | { type: 'briefing_ready'; briefing: SessionBriefing; telegramSent: boolean; messageId?: number }
   | { type: 'telegram_synced'; result: TelegramSyncResultPayload; config: SessionConfigPayload }
   | { type: 'latency_metrics'; turnId: number; sttMs: number; firstTokenMs: number; totalMs: number }
   | { type: 'mic_telemetry'; bytes: number; rms: number }

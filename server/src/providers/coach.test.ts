@@ -9,6 +9,7 @@ import {
   createThinkStreamFilter,
   isCleanTargetText,
   parseCoachLine,
+  parseSessionBriefingJson,
   stripThinking,
 } from './coach.js';
 
@@ -92,5 +93,50 @@ describe('coach streaming think-tag filter, language purity & MiniMax options', 
         ),
       CoachNotConfiguredError,
     );
+  });
+
+  it('parses SessionBriefing JSON cleanly, strips <think>/fences, and caps arrays', () => {
+    const raw = `<think>extracting contacts</think>\n\`\`\`json
+{
+  "title": "Edge AI Hardware Talk",
+  "summary": ["Bullet 1", "Bullet 2", "Bullet 3", "Bullet 4", "Overflow 5"],
+  "contacts": [
+    {"name": "Kenji Sato", "roleOrCompany": "Staff Eng @ EdgeLabs", "contact": "kenji@edgelabs.dev"},
+    {"name": "", "roleOrCompany": "ignored"}
+  ],
+  "actionItems": ["Send SDK benchmark link"],
+  "keyTerms": ["BLE", "Edge Inference"],
+  "followUpDraft": "Kenji-san, great talk—sharing our benchmark repo here!"
+}
+\`\`\``;
+    const briefing = parseSessionBriefingJson(raw);
+    assert.equal(briefing.title, 'Edge AI Hardware Talk');
+    assert.equal(briefing.summary.length, 4);
+    assert.equal(briefing.contacts.length, 1);
+    assert.equal(briefing.contacts[0]?.name, 'Kenji Sato');
+    assert.equal(briefing.contacts[0]?.contact, 'kenji@edgelabs.dev');
+    assert.deepEqual(briefing.actionItems, ['Send SDK benchmark link']);
+    assert.equal(briefing.followUpDraft, 'Kenji-san, great talk—sharing our benchmark repo here!');
+
+    const emptyContacts = parseSessionBriefingJson('{"title":"Quick Chat","summary":["Discussed latency"],"contacts":[],"actionItems":[],"keyTerms":[]}');
+    assert.equal(emptyContacts.contacts.length, 0);
+
+    const leakedDraft = parseSessionBriefingJson(
+      '{"title":"Tokyo Meetup","summary":["BLE latency test"],"contacts":[],"actionItems":[],"keyTerms":[],"followUpDraft":"今日はお会いできて、很有になりました。"}',
+      'ja',
+    );
+    assert.equal(leakedDraft.followUpDraft, undefined);
+
+    const englishHeaderDraft = parseSessionBriefingJson(
+      '{"title":"Tokyo Meetup","summary":["BLE latency test"],"contacts":[],"actionItems":[],"keyTerms":[],"followUpDraft":"Kenjiさん subjected: オンデバイス量子化のベンチマーク結果を金曜日に共有します。"}',
+      'ja',
+    );
+    assert.equal(englishHeaderDraft.followUpDraft, undefined);
+
+    const cleanJaDraft = parseSessionBriefingJson(
+      '{"title":"Tokyo Meetup","summary":["BLE latency test"],"contacts":[],"actionItems":[],"keyTerms":[],"followUpDraft":"Kenjiさん、本日はありがとうございました。金曜日に結果をお送りします。"}',
+      'ja',
+    );
+    assert.equal(cleanJaDraft.followUpDraft, 'Kenjiさん、本日はありがとうございました。金曜日に結果をお送りします。');
   });
 });

@@ -31,7 +31,11 @@ import {
   syncTelegramCommands,
   type PhrasebookItem,
 } from './lib/api';
-import { SessionSocketClient, type ServerStreamEvent } from './lib/sessionSocket';
+import {
+  SessionSocketClient,
+  type ServerStreamEvent,
+  type SessionBriefing,
+} from './lib/sessionSocket';
 
 export interface ControllerSnapshot {
   hud: HudRenderState;
@@ -43,6 +47,7 @@ export interface ControllerSnapshot {
   deviceSummary: string;
   providers: { stt: string; llm: string; telegram: string };
   telegramBotUsername?: string;
+  latestBriefing: SessionBriefing | null;
   pcmPackets: number;
   pcmBytes: number;
   phrasebook: PhrasebookItem[];
@@ -105,6 +110,7 @@ export class ParleyController {
   private deviceSummary = 'checking…';
   private providers = { stt: 'checking', llm: 'checking', telegram: 'unconfigured' };
   private telegramBotUsername: string | undefined;
+  private latestBriefing: SessionBriefing | null = null;
   private pcmPackets = 0;
   private pcmBytes = 0;
   private phrasebook: PhrasebookItem[] = [];
@@ -170,6 +176,7 @@ export class ParleyController {
       deviceSummary: this.deviceSummary,
       providers: { ...this.providers },
       telegramBotUsername: this.telegramBotUsername,
+      latestBriefing: this.latestBriefing,
       pcmPackets: this.pcmPackets,
       pcmBytes: this.pcmBytes,
       phrasebook: [...this.phrasebook],
@@ -461,6 +468,12 @@ export class ParleyController {
     }
   }
 
+  sendSessionBriefingToTelegram(): void {
+    this.socket.sendControl({ type: 'telegram_send_briefing' });
+    this.showToast('Extracting briefing…');
+    this.logEvent('Extracting session briefing for Telegram');
+  }
+
   sendActiveToTelegram(): void {
     if (this.providers.telegram !== 'telegram') {
       this.showToast('Telegram not configured');
@@ -696,7 +709,7 @@ export class ParleyController {
       }
       case 'conference': {
         if (this.state.conferenceView === 'takeaways') {
-          this.sendActiveToTelegram();
+          this.sendSessionBriefingToTelegram();
           return;
         }
         if (delta < 0 && this.state.conferenceLines.length > 4) {
@@ -756,6 +769,10 @@ export class ParleyController {
         }
         if (selected.id === 'action:telegram_sync') {
           await this.syncFromTelegram();
+          return;
+        }
+        if (selected.id === 'action:telegram_briefing') {
+          this.sendSessionBriefingToTelegram();
         }
         return;
       }
@@ -799,7 +816,7 @@ export class ParleyController {
           return;
         }
         if (this.state.convCursor === 4) {
-          this.sendActiveToTelegram();
+          this.sendSessionBriefingToTelegram();
           return;
         }
         await this.saveSelectedSuggestion();
@@ -914,6 +931,18 @@ export class ParleyController {
       case 'telegram_sent':
         this.showToast(`Sent to Telegram (#${evt.messageId})`);
         this.logEvent(`Telegram sent (${evt.kind})`);
+        return;
+
+      case 'briefing_ready':
+        this.latestBriefing = evt.briefing;
+        if (evt.telegramSent) {
+          this.showToast(`Briefing sent to TG (#${evt.messageId ?? ''})`);
+          this.logEvent(`Briefing pushed (${evt.briefing.contacts.length} contacts)`);
+        } else {
+          this.showToast('Briefing extracted (TG unconfigured)');
+          this.logEvent(`Briefing ready: ${evt.briefing.title}`);
+        }
+        this.emitSnapshot();
         return;
 
       case 'telegram_synced':
