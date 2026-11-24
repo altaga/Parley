@@ -164,10 +164,10 @@ export const SCENARIO_INSTRUCTIONS: Readonly<Record<ScenarioId, string>> = {
 };
 
 export const LEVEL_INSTRUCTIONS: Readonly<Record<CefrLevel, string>> = {
-  A2: 'User has basic foundation: provide concise native-language gloss + 2 ultra-short, simple target-language replies (4–8 words).',
-  B1: 'User is intermediate: summarize tricky phrases briefly + 2 short, natural everyday target-language replies (4–8 words).',
-  B2: 'User is upper-intermediate: explain only idioms/jargon briefly + 2 crisp, idiomatic target-language replies (4–8 words).',
-  C1: 'User is advanced: skip literal translation (set GLOSS: none unless idiom), offer 2 short C1/diplomatic replies (4–8 words).',
+  A2: 'User has basic foundation: give a 1-line concept in native language + 2 very basic, easy conversation-keeper ideas in target language (never invent personal facts).',
+  B1: 'User is intermediate: give a 1-line concept in native language + 2 natural, simple conversation-keeper ideas in target language (never invent personal facts).',
+  B2: 'User is upper-intermediate: give a 1-line concept/nuance in native language + 2 crisp open conversation-keeper ideas in target language (never invent personal facts).',
+  C1: 'User is advanced: skip obvious translation (GLOSS: none unless idiom/nuance) + 2 concise diplomatic conversation-keeper ideas in target language (never invent personal facts).',
 };
 
 export const LANG_NAMES: Readonly<Record<LangCode, string>> = {
@@ -286,10 +286,10 @@ export function buildSystemPrompt(config: SessionConfig): string {
     `You are Parley, an authentic in-person communication helper (NEVER a job-interview cheating tool) for someone with ${config.level} foundation in ${targetName}.`,
     `Native language: ${nativeName}. Scenario: ${scenarioRule} ${customNote}`,
     levelRule,
-    `Output EXACTLY 3 plain lines, zero markdown, zero quotes, ultra-concise for a 576x288 glasses display (4-8 words per reply; max 18 chars in Japanese, max 38 chars in Latin languages):`,
-    `GLOSS: <short meaning in ${nativeName}, max 44 chars, or "none">`,
-    `1: <very short direct reply in ${targetName}, max 38 chars>`,
-    `2: <very short natural follow-up in ${targetName}, max 38 chars>`,
+    `Output EXACTLY 3 plain lines, zero markdown, zero quotes, ultra-concise for a 576x288 glasses display (3-7 words per reply; max 16 chars in Japanese, max 36 chars in Latin languages):`,
+    `GLOSS: <1-line concept/intent of what they said in ${nativeName}, max 42 chars, NOT a literal translation (or "none")>`,
+    `1: <basic natural reaction or open starter in ${targetName} to keep the chat going, 3-7 words, max 36 chars, never invent personal facts>`,
+    `2: <simple conversational follow-up question in ${targetName}, 3-7 words, max 36 chars>`,
     phoneticRule,
     purityRule,
   ].join('\n');
@@ -304,9 +304,9 @@ export function buildFewShot(config: SessionConfig): Array<{ role: 'user' | 'ass
     {
       role: 'assistant',
       content: [
-        `GLOSS: ${config.nativeLang === 'en' ? "Nice weather today, isn't it?" : 'Hace buen tiempo hoy.'}`,
-        reading ? '1: そうですね、散歩日和です。(そうですね、さんぽびよりです。)' : '1: そうですね、散歩日和です。',
-        reading ? '2: 週末はどこか行きますか？(しゅうまつはどこかいきますか？)' : '2: 週末はどこか行きますか？',
+        `GLOSS: ${config.nativeLang === 'en' ? 'Talking about the nice weather' : 'Habla del buen clima'}`,
+        reading ? '1: 本当に気持ちいいですね。(ほんとうにきもちいいですね。)' : '1: 本当に気持ちいいですね。',
+        reading ? '2: 週末は何か予定ありますか？(しゅうまつはなにかよていありますか？)' : '2: 週末は何か予定ありますか？',
       ].join('\n'),
     },
   ];
