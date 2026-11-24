@@ -4,6 +4,7 @@ import { loadConfig } from '../config.js';
 import { DEFAULT_SESSION_CONFIG } from '../domain/protocol.js';
 import {
   buildMiniMaxRequestOptions,
+  buildTurnMessages,
   CoachNotConfiguredError,
   createCoachProvider,
   createThinkStreamFilter,
@@ -138,5 +139,50 @@ describe('coach streaming think-tag filter, language purity & MiniMax options', 
       'ja',
     );
     assert.equal(cleanJaDraft.followUpDraft, 'Kenjiさん、本日はありがとうございました。金曜日に結果をお送りします。');
+  });
+
+  it('keeps self history inside user context and deduplicates the trailing partner utterance', () => {
+    const cfg = { ...DEFAULT_SESSION_CONFIG, targetLang: 'es' as const, nativeLang: 'en' as const };
+    const msgs = buildTurnMessages(
+      'Hoy me queda muy bien a las 5 de la tarde',
+      [
+        { speaker: 'other', text: 'A qué hora nos vemos hoy?', ts: 1 },
+        { speaker: 'self', text: 'Nos vemos a las cinco', ts: 2 },
+        { speaker: 'other', text: 'Hoy me queda muy bien a las 5 de la tarde', ts: 3 },
+      ],
+      cfg,
+    );
+
+    assert.equal(msgs.length, 1);
+    assert.equal(msgs[0]?.role, 'user');
+    assert.match(msgs[0]?.content ?? '', /Partner: A qué hora nos vemos hoy\?/);
+    assert.match(msgs[0]?.content ?? '', /Wearer: Nos vemos a las cinco/);
+    assert.equal(
+      (msgs[0]?.content ?? '').match(/Hoy me queda muy bien a las 5 de la tarde/g)?.length,
+      1,
+    );
+  });
+
+  it('normalizes bullet and bold markdown wrappers in parseCoachLine', () => {
+    const gotGloss: string[] = [];
+    const gotSuggestions: Array<[number, string]> = [];
+    const bridgeState = { status: 'unknown' as const, note: '', suggestions: [] };
+    const cfg = { ...DEFAULT_SESSION_CONFIG, targetLang: 'es' as const, nativeLang: 'en' as const };
+    const callbacks = {
+      onGloss: (g: string) => gotGloss.push(g),
+      onSuggestion: (i: 1 | 2 | 3, t: string) => gotSuggestions.push([i, t]),
+      onConferenceDelta: () => undefined,
+      onBridgeAlert: () => undefined,
+    };
+
+    parseCoachLine('- **GLOSS:** Fits well at five today', cfg, callbacks, bridgeState);
+    parseCoachLine('**1:** ¡Perfecto, a las cinco!', cfg, callbacks, bridgeState);
+    parseCoachLine('2: ¿En qué lugar te parece?', cfg, callbacks, bridgeState);
+
+    assert.deepEqual(gotGloss, ['Fits well at five today']);
+    assert.deepEqual(gotSuggestions, [
+      [1, '¡Perfecto, a las cinco!'],
+      [2, '¿En qué lugar te parece?'],
+    ]);
   });
 });

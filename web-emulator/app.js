@@ -446,6 +446,9 @@ function handleEvent(ev, t0) {
       $('m-total').textContent = total;
       state.lastLatency = total;
       if (state.screen === 'bridge' && state.bridge === null) state.bridge = 'clear';
+      if (state.screen === 'conversation' && !state.gloss && !state.sugs.some(Boolean)) {
+        toast('No coach reply — tap refresh to retry');
+      }
       break;
     }
     case 'error':

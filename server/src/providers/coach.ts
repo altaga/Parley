@@ -213,13 +213,39 @@ function mergeSameRole(
   return out;
 }
 
+export function buildTurnMessages(
+  utterance: string,
+  history: ReadonlyArray<ConversationTurn>,
+  sessionConfig: SessionConfig,
+): Array<{ role: 'user' | 'assistant'; content: string }> {
+  const recent = history.slice(-6);
+  const last = recent.at(-1);
+  const prior =
+    last && last.speaker === 'other' && last.text.trim() === utterance.trim()
+      ? recent.slice(0, -1)
+      : recent;
+
+  const userContent =
+    prior.length > 0
+      ? [
+          'Recent conversation:',
+          ...prior.map((t) => `${t.speaker === 'self' ? 'Wearer' : 'Partner'}: ${t.text}`),
+          '',
+          'Latest partner utterance:',
+          utterance,
+        ].join('\n')
+      : utterance;
+
+  return mergeSameRole([...buildFewShot(sessionConfig), { role: 'user', content: userContent }]);
+}
+
 export function parseCoachLine(
   rawLine: string,
   config: SessionConfig,
   callbacks: CoachStreamCallbacks,
   bridgeState: { status: 'unknown' | 'clear' | 'assist'; note: string; suggestions: string[] },
 ): void {
-  const line = rawLine.trim();
+  const line = rawLine.trim().replace(/^[-•*]\s+/, '').replace(/\*\*/g, '').trim();
   if (!line) return;
 
   if (config.mode === 'conference') {
@@ -440,12 +466,8 @@ export class MiniMaxCoachProvider implements CoachProvider {
     callbacks: CoachStreamCallbacks,
     signal: AbortSignal,
   ): Promise<void> {
-    const recentHistory = history.slice(-6).map((t) => ({
-      role: (t.speaker === 'self' ? 'assistant' : 'user') as 'assistant' | 'user',
-      content: t.text,
-    }));
     const opts = buildMiniMaxRequestOptions(this.model);
-    const chat = [...buildFewShot(sessionConfig), ...recentHistory, { role: 'user' as const, content: utterance }];
+    const messages = buildTurnMessages(utterance, history, sessionConfig);
 
     const response = await safeFetch(this.anthropicUrl, {
       method: 'POST',
@@ -462,7 +484,7 @@ export class MiniMaxCoachProvider implements CoachProvider {
         temperature: 0.2,
         max_tokens: opts.streamMaxTokens,
         system: buildSystemPrompt(sessionConfig),
-        messages: mergeSameRole(chat),
+        messages,
         ...opts.anthropicReasoning,
       }),
     });
