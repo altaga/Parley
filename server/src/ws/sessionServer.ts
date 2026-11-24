@@ -16,6 +16,7 @@ import { createCoachProvider, type CoachProvider } from '../providers/coach.js';
 import { createSttSession, type SttCallbacks, type SttSession } from '../providers/stt.js';
 import { createTelegramClient, type TelegramClient } from '../providers/telegram.js';
 import type { PhrasebookStore } from '../routes/phrasebook.js';
+import { SpeakerSeparator } from '../lib/speakerSeparator.js';
 
 const MAX_CONCURRENT_SOCKETS = 20;
 const IDLE_TIMEOUT_MS = 300_000;
@@ -112,6 +113,7 @@ export function attachSessionWebSocketServer(
 
     let sessionConfig: SessionConfig = { ...DEFAULT_SESSION_CONFIG };
     let history: ConversationTurn[] = [];
+    const speakerSeparator = new SpeakerSeparator();
     let activeTurnId = 0;
     let activeAbort: AbortController | null = null;
     let conferenceQueue: Promise<unknown> = Promise.resolve();
@@ -183,6 +185,7 @@ export function attachSessionWebSocketServer(
             },
             onSuggestion(index, text) {
               if (!abort.signal.aborted) {
+                speakerSeparator.recordShownSuggestions([text]);
                 sendJson(ws, { type: 'coach_suggestion', turnId, index, text });
               }
             },
@@ -193,6 +196,7 @@ export function attachSessionWebSocketServer(
             },
             onBridgeAlert(note, suggestions) {
               if (!abort.signal.aborted) {
+                speakerSeparator.recordShownSuggestions(suggestions);
                 sendJson(ws, { type: 'bridge_alert', turnId, note, suggestions });
               }
             },
@@ -230,14 +234,15 @@ export function attachSessionWebSocketServer(
           ts: Date.now(),
         });
       },
-      onFinal(text, startedAtMs) {
+      onFinal(text, startedAtMs, meta) {
+        const { speaker } = speakerSeparator.classify(text, meta);
         sendJson(ws, {
           type: 'transcript_final',
           text,
-          speaker: 'other',
+          speaker,
           ts: Date.now(),
         });
-        runCoachTurn(text, startedAtMs, 'other');
+        runCoachTurn(text, startedAtMs, speaker);
       },
       onTelemetry(bytes, rms) {
         sendJson(ws, { type: 'mic_telemetry', bytes, rms });
@@ -311,6 +316,7 @@ export function attachSessionWebSocketServer(
 
         case 'clear_history':
           history = [];
+          speakerSeparator.reset();
           queueGeneration += 1;
           activeAbort?.abort();
           return;

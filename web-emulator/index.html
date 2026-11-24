@@ -119,7 +119,15 @@
         </div>
 
         <div class="micbar">
-          <button type="button" id="mic" class="primary" aria-pressed="false">🎙 Glasses mic: off</button>
+          <div class="mic-controls">
+            <button type="button" id="mic" class="primary" aria-pressed="false">🎙 Glasses mic: off</button>
+            <button
+              type="button"
+              id="mic-role"
+              aria-pressed="false"
+              title="Toggle who is speaking when using one browser microphone"
+            >Mic: Partner</button>
+          </div>
           <dl id="metrics" class="metrics" aria-label="Last turn latency">
             <div><dt>First token</dt><dd id="m-first">—</dd></div>
             <div><dt>Total</dt><dd id="m-total">—</dd></div>

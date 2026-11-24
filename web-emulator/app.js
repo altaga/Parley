@@ -112,8 +112,10 @@ const state = {
   toast: '',
   busy: false,
   micOn: false,
+  micRole: 'other',
   lastLatency: '',
   lastUtterance: '',
+  lastSugsAt: 0,
   history: [],
   cues: [...DEFAULT_CUES],
 };
@@ -422,7 +424,10 @@ function handleEvent(ev, t0) {
       state.gloss = ev.gloss;
       break;
     case 'suggestion':
-      if (ev.index >= 1 && ev.index <= 2) state.sugs[ev.index - 1] = ev.text;
+      if (ev.index >= 1 && ev.index <= 2) {
+        state.sugs[ev.index - 1] = ev.text;
+        state.lastSugsAt = Date.now();
+      }
       break;
     case 'conference':
       if (ev.translated) {
@@ -434,6 +439,7 @@ function handleEvent(ev, t0) {
       break;
     case 'bridge':
       state.bridge = { note: ev.note, suggestions: ev.suggestions };
+      state.lastSugsAt = Date.now();
       break;
     case 'done': {
       const total = `${Math.round(performance.now() - t0)} ms`;
@@ -449,7 +455,61 @@ function handleEvent(ev, t0) {
   render();
 }
 
-async function runTurn(text, { speaker = 'other', record = true } = {}) {
+const SELF_ECHO_TTL_MS = 12_000;
+const SELF_ECHO_THRESHOLD = 0.62;
+const CJK_RE = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/;
+
+function normalizeSpeech(input) {
+  return String(input || '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\p{P}\p{S}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function tokenSetOverlap(aSet, bSet) {
+  if (!aSet.size || !bSet.size) return 0;
+  let hit = 0;
+  for (const item of aSet) {
+    if (bSet.has(item)) hit += 1;
+  }
+  if (!hit) return 0;
+  const union = aSet.size + bSet.size - hit;
+  const jaccard = union ? hit / union : 0;
+  const minSize = Math.min(aSet.size, bSet.size);
+  return minSize >= 3 ? Math.max(jaccard, hit / minSize) : jaccard;
+}
+
+function computeOverlap(a, b) {
+  const na = normalizeSpeech(a);
+  const nb = normalizeSpeech(b);
+  if (!na || !nb) return 0;
+  if (na === nb) return 1;
+  if (CJK_RE.test(na) || CJK_RE.test(nb)) {
+    const bigrams = (s) => {
+      const chars = Array.from(s.replace(/\s+/g, ''));
+      if (chars.length <= 1) return new Set(chars);
+      const out = new Set();
+      for (let i = 0; i < chars.length - 1; i++) out.add(chars[i] + chars[i + 1]);
+      return out;
+    };
+    return tokenSetOverlap(bigrams(na), bigrams(nb));
+  }
+  const words = (s) => new Set(s.split(' ').filter(Boolean));
+  return tokenSetOverlap(words(na), words(nb));
+}
+
+function isSelfEcho(utterance) {
+  if (!utterance || Date.now() - state.lastSugsAt > SELF_ECHO_TTL_MS) return false;
+  const candidates = [
+    ...state.sugs,
+    ...(state.bridge && state.bridge !== 'clear' ? state.bridge.suggestions || [] : []),
+  ].filter(Boolean);
+  return candidates.some((cand) => computeOverlap(utterance, cand) >= SELF_ECHO_THRESHOLD);
+}
+
+async function runTurn(text, { speaker = 'other', record = true, speakerTag = '' } = {}) {
   const utterance = text.trim();
   if (!utterance) return;
   if (state.screen === 'hub') {
@@ -462,7 +522,10 @@ async function runTurn(text, { speaker = 'other', record = true } = {}) {
   if (record) {
     state.history.push({ speaker, text: utterance });
     state.history = state.history.slice(-12);
-    logLine(speaker === 'other' ? 'other' : 'you', `${speaker === 'other' ? 'Partner' : 'You'}: ${utterance}`);
+    logLine(
+      speaker === 'other' ? 'other' : 'you',
+      `${speaker === 'other' ? 'Partner' : 'You'}${speakerTag ? ` ${speakerTag}` : ''}: ${utterance}`,
+    );
   }
   const exec = async (signal) => {
     state.busy = true;
@@ -835,8 +898,25 @@ function startMic() {
     let interim = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
-      if (r.isFinal) void runTurn(r[0].transcript);
-      else interim += r[0].transcript;
+      if (r.isFinal) {
+        const spoken = r[0].transcript.trim();
+        if (!spoken) continue;
+        if (state.micRole === 'self') {
+          state.history.push({ speaker: 'self', text: spoken });
+          state.history = state.history.slice(-12);
+          logLine('you', `You: ${spoken}`);
+          toast('Heard you — waiting for partner');
+        } else if (isSelfEcho(spoken)) {
+          state.history.push({ speaker: 'self', text: spoken });
+          state.history = state.history.slice(-12);
+          logLine('you', `You (ignored echo): ${spoken}`);
+          toast('Heard you — waiting for partner');
+        } else {
+          void runTurn(spoken);
+        }
+      } else {
+        interim += r[0].transcript;
+      }
     }
     state.interim = interim;
     render();
@@ -921,7 +1001,14 @@ async function handleFile(file) {
       return;
     }
     note.textContent = `Playing ${utterances.length} phrases into active mode…`;
-    utterances.forEach((u) => fileTimers.push(setTimeout(() => void runTurn(u.text), u.end * 1000)));
+    utterances.forEach((u) =>
+      fileTimers.push(
+        setTimeout(
+          () => void runTurn(u.text, { speakerTag: u.speaker !== undefined ? `[S${u.speaker}]` : '' }),
+          u.end * 1000,
+        ),
+      ),
+    );
   } catch (e) {
     note.textContent = e.message || 'Error processing audio.';
   }
@@ -986,7 +1073,20 @@ $('cues').addEventListener('change', () => {
   state.cueIdx = 0;
   render();
 });
+function syncMicRoleButton() {
+  const btn = $('mic-role');
+  if (!btn) return;
+  const isSelf = state.micRole === 'self';
+  btn.setAttribute('aria-pressed', isSelf ? 'true' : 'false');
+  btn.textContent = isSelf ? 'Mic: My reply' : 'Mic: Partner';
+}
 $('mic').addEventListener('click', () => (state.micOn ? stopMic() : startMic()));
+$('mic-role')?.addEventListener('click', () => {
+  state.micRole = state.micRole === 'self' ? 'other' : 'self';
+  syncMicRoleButton();
+  toast(state.micRole === 'self' ? 'Mic: My reply (won’t overwrite suggestions)' : 'Mic: Partner');
+  render();
+});
 $('file').addEventListener('change', (e) => {
   const f = e.target.files?.[0];
   if (f) void handleFile(f);
@@ -1055,5 +1155,6 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+syncMicRoleButton();
 render();
 void checkSession();

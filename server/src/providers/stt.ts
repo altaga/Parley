@@ -3,12 +3,36 @@ import type { ServerConfig } from '../config.js';
 import type { LangCode } from '../domain/protocol.js';
 import { safeFetch } from '../lib/safeFetch.js';
 
+export interface SttFinalMeta {
+  speakerId?: number;
+  peakRms?: number;
+}
+
 export interface SttCallbacks {
   onInterim: (text: string, startedAtMs: number) => void;
   /** `speechEndedAtMs` is when the speaker stopped talking; latency metrics are measured from it. */
-  onFinal: (text: string, speechEndedAtMs: number) => void;
+  onFinal: (text: string, speechEndedAtMs: number, meta?: SttFinalMeta) => void;
   onTelemetry?: (bytes: number, rms: number) => void;
   onError?: (message: string) => void;
+}
+
+export function extractDominantSpeaker(
+  words?: ReadonlyArray<{ speaker?: number }>,
+): number | undefined {
+  if (!words || words.length === 0) return undefined;
+  const counts = new Map<number, number>();
+  let bestId: number | undefined;
+  let bestCount = 0;
+  for (const w of words) {
+    if (typeof w.speaker !== 'number' || !Number.isFinite(w.speaker)) continue;
+    const next = (counts.get(w.speaker) ?? 0) + 1;
+    counts.set(w.speaker, next);
+    if (next > bestCount) {
+      bestCount = next;
+      bestId = w.speaker;
+    }
+  }
+  return bestId;
 }
 
 export interface SttSession {
@@ -127,6 +151,7 @@ export class DeepgramSttSession implements SttSession {
   private utteranceStartedAt: number | null = null;
   private lastVoiceAt = 0;
   private lastTelemetryAt = 0;
+  private utterancePeakRms = 0;
 
   constructor(
     private readonly apiKey: string,
@@ -155,6 +180,7 @@ export class DeepgramSttSession implements SttSession {
       endpointing: '300',
       utterance_end_ms: '1000',
       smart_format: 'true',
+      diarize: 'true',
       language: mapDeepgramLanguage(this.activeLang),
     });
 
@@ -180,15 +206,27 @@ export class DeepgramSttSession implements SttSession {
           type?: string;
           is_final?: boolean;
           speech_final?: boolean;
-          channel?: { alternatives?: Array<{ transcript?: string }> };
+          channel?: {
+            alternatives?: Array<{
+              transcript?: string;
+              words?: Array<{ speaker?: number }>;
+            }>;
+          };
         };
         if (payload.type !== 'Results') return;
-        const transcript = payload.channel?.alternatives?.[0]?.transcript?.trim() ?? '';
+        const alt = payload.channel?.alternatives?.[0];
+        const transcript = alt?.transcript?.trim() ?? '';
         if (!transcript) return;
         const startedAt = this.utteranceStartedAt ?? Date.now();
         if (payload.is_final || payload.speech_final) {
           this.utteranceStartedAt = null;
-          this.callbacks.onFinal(transcript, this.lastVoiceAt || startedAt);
+          const peakRms = this.utterancePeakRms;
+          this.utterancePeakRms = 0;
+          const speakerId = extractDominantSpeaker(alt?.words);
+          this.callbacks.onFinal(transcript, this.lastVoiceAt || startedAt, {
+            ...(speakerId !== undefined ? { speakerId } : {}),
+            ...(peakRms > 0 ? { peakRms: Math.round(peakRms * 1000) / 1000 } : {}),
+          });
         } else {
           this.callbacks.onInterim(transcript, startedAt);
         }
@@ -217,6 +255,9 @@ export class DeepgramSttSession implements SttSession {
     if (now - this.lastTelemetryAt >= 120) {
       this.lastTelemetryAt = now;
       this.callbacks.onTelemetry?.(chunk.byteLength, Math.round(rms * 1000) / 1000);
+    }
+    if (rms > this.utterancePeakRms) {
+      this.utterancePeakRms = rms;
     }
     if (rms > 0.02) {
       this.lastVoiceAt = now;
@@ -272,6 +313,7 @@ export interface TimedUtterance {
   start: number;
   end: number;
   text: string;
+  speaker?: number;
 }
 
 /**
@@ -294,6 +336,7 @@ export async function transcribeAudioBuffer(
     language: mapDeepgramLanguage(lang),
     smart_format: 'true',
     utterances: 'true',
+    diarize: 'true',
   });
   const body = Buffer.isBuffer(audio)
     ? audio.buffer.slice(audio.byteOffset, audio.byteOffset + audio.byteLength) as ArrayBuffer
@@ -316,7 +359,12 @@ export async function transcribeAudioBuffer(
 
   const data = (await response.json()) as {
     results?: {
-      utterances?: Array<{ start: number; end: number; transcript: string }>;
+      utterances?: Array<{
+        start: number;
+        end: number;
+        transcript: string;
+        speaker?: number;
+      }>;
       channels?: Array<{ alternatives?: Array<{ transcript?: string }> }>;
     };
   };
@@ -327,6 +375,7 @@ export async function transcribeAudioBuffer(
       start: u.start,
       end: u.end,
       text: u.transcript.trim().slice(0, 280),
+      ...(typeof u.speaker === 'number' ? { speaker: u.speaker } : {}),
     }));
 
   if (utterances.length > 0) return utterances;
