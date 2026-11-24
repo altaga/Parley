@@ -104,7 +104,7 @@ const state = {
   heard: '',
   interim: '',
   gloss: '',
-  sugs: ['', '', ''],
+  sugs: ['', ''],
   conf: [],
   term: '',
   bridge: null,
@@ -305,15 +305,15 @@ function render() {
         true,
       ),
     );
-    const hasReplies = state.sugs.some(Boolean);
+    const replies = state.sugs.slice(0, 2);
+    const hasReplies = replies.some(Boolean);
     const placeholders = [
-      'Natural reply ideas appear here…',
-      'Speak or pick an utterance on the right',
-      'Zero scrolling needed — glance and reply',
+      'Short reply ideas appear here…',
+      'Speak or pick a phrase on the right',
     ];
     nodes.push(
       box(
-        state.sugs.map((s, i) => line(`${i + 1}. ${s || placeholders[i]}`, `one ${hasReplies && s ? 'hot' : 'dim'}`)),
+        replies.map((s, i) => line(`${i + 1}. ${s || placeholders[i]}`, hasReplies && s ? 'hot' : 'dim')),
       ),
     );
     nodes.push(el('hfoot', state.toast || 'Tap refresh · Up send TG · Down clear · 2x-tap Home'));
@@ -414,7 +414,7 @@ function handleEvent(ev, t0) {
   switch (ev.type) {
     case 'start':
       state.gloss = '';
-      state.sugs = ['', '', ''];
+      state.sugs = ['', ''];
       state.bridge = null;
       if (state.screen === 'conference') state.term = '';
       break;
@@ -422,7 +422,7 @@ function handleEvent(ev, t0) {
       state.gloss = ev.gloss;
       break;
     case 'suggestion':
-      state.sugs[ev.index - 1] = ev.text;
+      if (ev.index >= 1 && ev.index <= 2) state.sugs[ev.index - 1] = ev.text;
       break;
     case 'conference':
       if (ev.translated) {
@@ -689,7 +689,7 @@ function resetScreenState() {
     heard: '',
     interim: '',
     gloss: '',
-    sugs: ['', '', ''],
+    sugs: ['', ''],
     conf: [],
     term: '',
     bridge: null,
@@ -773,7 +773,7 @@ function gesture(kind) {
       state.heard = '';
       state.interim = '';
       state.gloss = '';
-      state.sugs = ['', '', ''];
+      state.sugs = ['', ''];
       toast('Cleared');
     }
   } else if (s === 'conference') {
