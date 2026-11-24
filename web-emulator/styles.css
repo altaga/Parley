@@ -486,7 +486,7 @@ button.primary {
   display: flex;
   flex-direction: column;
   gap: 0.75cqw;
-  font: 3.55cqw/4.35cqw ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font: 3.3cqw/4.1cqw ui-monospace, 'Cascadia Mono', Consolas, monospace;
   color: var(--hud-fg);
 }
 
@@ -507,6 +507,8 @@ button.primary {
 
 .hud .hline {
   color: var(--hud-fg);
+  font-size: 3.15cqw;
+  line-height: 3.85cqw;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -555,6 +557,8 @@ button.primary {
 
 .hud .hfoot {
   color: var(--hud-dim);
+  font-size: 3.15cqw;
+  line-height: 3.85cqw;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
