@@ -2,6 +2,15 @@
   "name": "parley-g2",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
+  "dependencies": {
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/ws": "^8.18.2",
+    "typescript": "^5.7.3"
+  },
   "scripts": {
     "install:all": "npm --prefix app install && npm --prefix server install",
     "dev:app": "npm --prefix app run dev",
