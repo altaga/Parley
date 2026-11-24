@@ -490,6 +490,21 @@ button.primary {
   color: var(--hud-fg);
 }
 
+.hud[data-font='sm'] {
+  font-size: 3.15cqw;
+  line-height: 4.0cqw;
+}
+
+.hud[data-font='md'] {
+  font-size: 3.75cqw;
+  line-height: 4.6cqw;
+}
+
+.hud[data-font='lg'] {
+  font-size: 4.55cqw;
+  line-height: 5.45cqw;
+}
+
 .hud .hline {
   color: var(--hud-fg);
   white-space: nowrap;
@@ -524,6 +539,10 @@ button.primary {
   white-space: nowrap;
   display: block;
   text-overflow: ellipsis;
+}
+
+.hud .row-l.prompter-now {
+  -webkit-line-clamp: 3;
 }
 
 .hud .row-l.hot {
@@ -626,6 +645,48 @@ button.primary {
   min-block-size: 44px;
   padding-inline: 9px;
   font-size: 12.5px;
+}
+
+/* Teleprompter Controls */
+.prompter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 8px;
+  padding-inline: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-mid);
+  margin-block-end: 10px;
+}
+
+.prompter-groups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.prompter-seg {
+  display: flex;
+  gap: 4px;
+}
+
+.prompter-seg button {
+  min-block-size: 44px;
+  padding-inline: 10px;
+  font-size: 12.5px;
+  font-weight: 550;
+  border-radius: var(--radius-inner);
+  background: var(--surface-2);
+}
+
+.prompter-seg button[aria-pressed='true'] {
+  background: var(--accent-wash);
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
 .micbar {
