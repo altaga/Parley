@@ -701,6 +701,19 @@ button.primary {
   justify-content: space-between;
 }
 
+.mic-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+#mic-role[aria-pressed='true'] {
+  background: var(--accent-wash);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 .metrics {
   display: flex;
   gap: 18px;
