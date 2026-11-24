@@ -261,6 +261,11 @@ export function parseCoachLine(
       }
       return;
     }
+    // Continuation line when the model wraps a long translation without repeating `TR:`.
+    if (!/^[A-Z]{2,8}:/.test(line) && isCleanTargetText(line, config.nativeLang)) {
+      callbacks.onConferenceDelta(line);
+    }
+    return;
   }
 
   if (config.mode === 'bridge') {
@@ -482,7 +487,8 @@ export class MiniMaxCoachProvider implements CoachProvider {
         model: this.model,
         stream: true,
         temperature: 0.2,
-        max_tokens: opts.streamMaxTokens,
+        max_tokens:
+          sessionConfig.mode === 'conference' ? Math.max(opts.streamMaxTokens, 420) : opts.streamMaxTokens,
         system: buildSystemPrompt(sessionConfig),
         messages,
         ...opts.anthropicReasoning,

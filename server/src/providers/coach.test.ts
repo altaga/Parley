@@ -163,6 +163,34 @@ describe('coach streaming think-tag filter, language purity & MiniMax options', 
     );
   });
 
+  it('keeps wrapped conference translation lines instead of dropping them', () => {
+    const got: string[] = [];
+    const terms: string[] = [];
+    const bridgeState = { status: 'unknown' as const, note: '', suggestions: [] };
+    const cfg = {
+      ...DEFAULT_SESSION_CONFIG,
+      mode: 'conference' as const,
+      targetLang: 'es' as const,
+      nativeLang: 'en' as const,
+    };
+    const callbacks = {
+      onGloss: () => undefined,
+      onSuggestion: () => undefined,
+      onConferenceDelta: (t: string, term?: string) => {
+        if (t) got.push(t);
+        if (term) terms.push(term);
+      },
+      onBridgeAlert: () => undefined,
+    };
+
+    parseCoachLine('TR: We measured latency in three scenarios.', cfg, callbacks, bridgeState);
+    parseCoachLine('The bottleneck was Bluetooth, not the model.', cfg, callbacks, bridgeState);
+    parseCoachLine('TERM: latencia', cfg, callbacks, bridgeState);
+
+    assert.deepEqual(got, ['We measured latency in three scenarios.', 'The bottleneck was Bluetooth, not the model.']);
+    assert.deepEqual(terms, ['latencia']);
+  });
+
   it('normalizes bullet and bold markdown wrappers in parseCoachLine', () => {
     const gotGloss: string[] = [];
     const gotSuggestions: Array<[number, string]> = [];
