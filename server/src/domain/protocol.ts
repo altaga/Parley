@@ -284,31 +284,60 @@ export function buildSystemPrompt(config: SessionConfig): string {
   }
 
   return [
-    `You are Parley, an authentic in-person communication helper (NEVER a job-interview cheating tool) for someone with ${config.level} foundation in ${targetName}.`,
-    `Native language: ${nativeName}. Scenario: ${scenarioRule} ${customNote}`,
-    levelRule,
-    `Output EXACTLY 3 plain lines, zero markdown, zero quotes, ultra-concise for a 576x288 glasses display (3-7 words per reply; max 16 chars in Japanese, max 36 chars in Latin languages):`,
-    `GLOSS: <1-line concept/intent of what they said in ${nativeName}, max 42 chars, NOT a literal translation (or "none")>`,
-    `1: <basic natural reaction or open starter in ${targetName} to keep the chat going, 3-7 words, max 36 chars, never invent personal facts>`,
-    `2: <simple conversational follow-up question in ${targetName}, 3-7 words, max 36 chars>`,
+    `You are Parley, a real-time heads-up communication copilot for someone speaking fluent, natural, well-structured ${targetName}.`,
+    `Glasses HUD output language for the concept line: ${nativeName}. Scenario: ${scenarioRule} ${customNote}`,
+    `Write every reply like an articulate native ${targetName} speaker—natural, idiomatic, concise, well-structured, and never dumbed down.`,
+    `Output EXACTLY 3 plain lines, zero markdown, zero quotes, sized for a 576x288 glasses display:`,
+    `GLOSS: <1-line core intent of what they said in ${nativeName}, max 44 chars, NOT a literal translation>`,
+    `1: <natural, well-structured native reaction or direct reply in ${targetName}, 4-9 words, max 42 chars Latin / 18 chars Japanese, never invent personal facts>`,
+    `2: <natural, well-structured follow-up question in ${targetName} advancing the chat without repeating their question, 4-9 words, max 42 chars Latin / 18 chars Japanese>`,
     phoneticRule,
     purityRule,
   ].join('\n');
 }
 
-/** One-turn few-shot example anchoring MiniMax-M3 in Japanese conversation mode. */
+/** One-turn few-shot example anchoring MiniMax-M3 in clean conversation format. */
 export function buildFewShot(config: SessionConfig): Array<{ role: 'user' | 'assistant'; content: string }> {
-  if (config.mode !== 'conversation' || config.targetLang !== 'ja') return [];
-  const reading = config.phoneticAid;
-  return [
-    { role: 'user', content: '今日はいい天気ですね。' },
-    {
-      role: 'assistant',
-      content: [
-        `GLOSS: ${config.nativeLang === 'en' ? 'Talking about the nice weather' : 'Habla del buen clima'}`,
-        reading ? '1: 本当に気持ちいいですね。(ほんとうにきもちいいですね。)' : '1: 本当に気持ちいいですね。',
-        reading ? '2: 週末は何か予定ありますか？(しゅうまつはなにかよていありますか？)' : '2: 週末は何か予定ありますか？',
-      ].join('\n'),
-    },
-  ];
+  if (config.mode !== 'conversation') return [];
+  if (config.targetLang === 'ja') {
+    const reading = config.phoneticAid;
+    return [
+      { role: 'user', content: '今日はいい天気ですね。' },
+      {
+        role: 'assistant',
+        content: [
+          `GLOSS: ${config.nativeLang === 'en' ? 'Talking about the nice weather' : 'Habla del buen clima'}`,
+          reading ? '1: 本当に気持ちいいですね。(ほんとうにきもちいいですね。)' : '1: 本当に気持ちいいですね。',
+          reading ? '2: 週末は何か予定ありますか？(しゅうまつはなにかよていありますか？)' : '2: 週末は何か予定ありますか？',
+        ].join('\n'),
+      },
+    ];
+  }
+  if (config.targetLang === 'en') {
+    return [
+      { role: 'user', content: 'How did your product demo go this morning?' },
+      {
+        role: 'assistant',
+        content: [
+          `GLOSS: ${config.nativeLang === 'es' ? 'Pregunta cómo te fue en la demo de hoy' : 'Asking how the morning product demo went'}`,
+          '1: Really well, they loved the live latency.',
+          '2: Which part caught their attention most?',
+        ].join('\n'),
+      },
+    ];
+  }
+  if (config.targetLang === 'es') {
+    return [
+      { role: 'user', content: '¿Qué prefieres hacer hoy después de la reunión?' },
+      {
+        role: 'assistant',
+        content: [
+          `GLOSS: ${config.nativeLang === 'es' ? 'Pregunta qué plan prefieres después' : 'Asking what you prefer to do after the meeting'}`,
+          '1: Me gustaría cenar tranquilo por el centro.',
+          '2: ¿Conoces algún buen lugar cerca?',
+        ].join('\n'),
+      },
+    ];
+  }
+  return [];
 }

@@ -84,16 +84,28 @@
             <button type="button" data-mode="presenter" aria-pressed="false">Teleprompter</button>
             <button type="button" data-mode="bridge" aria-pressed="false">Rescue</button>
           </div>
-          <div class="quick-selects">
-            <select id="quick-pair" aria-label="Language pair">
-              <option value="0">EN → JA (Japanese)</option>
-              <option value="1">EN → ES (Spanish)</option>
-              <option value="2">EN → DE (German)</option>
-              <option value="3">EN → FR (French)</option>
-              <option value="4">ES → EN (English)</option>
-              <option value="5">ES → JA (Japanese)</option>
-            </select>
-            <select id="quick-level" aria-label="CEFR level">
+          <div id="quick-selects" class="quick-selects">
+            <label id="lang-input-wrap" class="lang-field">
+              <span>Input</span>
+              <select id="lang-input" aria-label="Input spoken language">
+                <option value="en">English (EN)</option>
+                <option value="es" selected>Spanish (ES)</option>
+                <option value="ja">Japanese (JA)</option>
+                <option value="de">German (DE)</option>
+                <option value="fr">French (FR)</option>
+              </select>
+            </label>
+            <label id="lang-output-wrap" class="lang-field">
+              <span>Output</span>
+              <select id="lang-output" aria-label="Output glasses language">
+                <option value="en" selected>English (EN)</option>
+                <option value="es">Spanish (ES)</option>
+                <option value="ja">Japanese (JA)</option>
+                <option value="de">German (DE)</option>
+                <option value="fr">French (FR)</option>
+              </select>
+            </label>
+            <select id="quick-level" aria-label="CEFR level" hidden>
               <option value="0">A2 · Basic</option>
               <option value="1" selected>B1 · Intermediate</option>
               <option value="2">B2 · Upper-Int</option>
