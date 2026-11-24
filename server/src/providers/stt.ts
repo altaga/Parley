@@ -374,7 +374,7 @@ export async function transcribeAudioBuffer(
     .map((u) => ({
       start: u.start,
       end: u.end,
-      text: u.transcript.trim().slice(0, 280),
+      text: u.transcript.trim().slice(0, 1200),
       ...(typeof u.speaker === 'number' ? { speaker: u.speaker } : {}),
     }));
 
@@ -382,7 +382,7 @@ export async function transcribeAudioBuffer(
 
   const fallbackText = data.results?.channels?.[0]?.alternatives?.[0]?.transcript?.trim() ?? '';
   if (!fallbackText) return [];
-  return [{ start: 0, end: 0, text: fallbackText.slice(0, 280) }];
+  return [{ start: 0, end: 0, text: fallbackText.slice(0, 1200) }];
 }
 
 export function createSttSession(

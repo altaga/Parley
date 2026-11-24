@@ -20,7 +20,7 @@ export async function POST(request: Request): Promise<Response> {
   if (denied) return denied;
 
   const body = await readJson(request);
-  const utterance = typeof body?.utterance === 'string' ? body.utterance.trim().slice(0, 280) : '';
+  const utterance = typeof body?.utterance === 'string' ? body.utterance.trim().slice(0, 600) : '';
   if (!body || !utterance) return json(400, { error: 'Invalid request' });
 
   const config = sanitizeSessionPatch(DEFAULT_SESSION_CONFIG, body.config as never);

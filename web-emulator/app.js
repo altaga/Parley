@@ -431,8 +431,10 @@ function handleEvent(ev, t0) {
       break;
     case 'conference':
       if (ev.translated) {
-        state.conf.push(ev.translated);
-        if (state.conf.length > 30) state.conf.shift();
+        for (const part of splitClauses(ev.translated, 120)) {
+          state.conf.push(part);
+          if (state.conf.length > 60) state.conf.shift();
+        }
         logLine('other', `→ ${ev.translated}`);
       }
       if (ev.keyTerms) state.term = ev.keyTerms;
@@ -512,9 +514,51 @@ function isSelfEcho(utterance) {
   return candidates.some((cand) => computeOverlap(utterance, cand) >= SELF_ECHO_THRESHOLD);
 }
 
+function speechUnits(text) {
+  const clean = String(text || '').trim();
+  if (CJK_RE.test(clean)) return { units: Array.from(clean.replace(/\s+/g, '')), joiner: '' };
+  return { units: clean.split(/\s+/).filter(Boolean), joiner: ' ' };
+}
+
+/** Splits long speech into sentence-sized clauses (merging tiny ones) so nothing is truncated. */
+function splitClauses(text, maxChars = 180) {
+  const sentences = (String(text).match(/[^.!?。！？]+[.!?。！？]*/g) || [String(text)])
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const pieces = [];
+  for (const s of sentences) {
+    if (s.length <= maxChars) {
+      pieces.push(s);
+      continue;
+    }
+    const { units, joiner } = speechUnits(s);
+    let cur = [];
+    for (const u of units) {
+      cur.push(u);
+      if (cur.join(joiner).length >= maxChars) {
+        pieces.push(cur.join(joiner));
+        cur = [];
+      }
+    }
+    if (cur.length) pieces.push(cur.join(joiner));
+  }
+  const merged = [];
+  for (const p of pieces) {
+    const last = merged.at(-1);
+    if (last && last.length + p.length + 1 <= maxChars) merged[merged.length - 1] = `${last} ${p}`;
+    else merged.push(p);
+  }
+  return merged;
+}
+
 async function runTurn(text, { speaker = 'other', record = true, speakerTag = '' } = {}) {
   const utterance = text.trim();
   if (!utterance) return;
+  if (state.screen === 'conference' && utterance.length > 200) {
+    let last;
+    for (const clause of splitClauses(utterance, 180)) last = runTurn(clause, { speaker, record, speakerTag });
+    return last;
+  }
   if (state.screen === 'hub') {
     openMode('conversation');
   }
@@ -878,6 +922,41 @@ function gesture(kind) {
 }
 
 const micOn = () => state.micOn;
+let confCommittedUnits = 0;
+
+/** Returns the part of a live transcript not yet sent as an early conference chunk. */
+function takeUncommitted(transcript) {
+  const { units, joiner } = speechUnits(transcript);
+  return units.slice(Math.min(confCommittedUnits, units.length)).join(joiner).trim();
+}
+
+/** In conference, send long running interim speech in chunks instead of waiting for a pause. */
+function flushConferenceInterim(interim) {
+  const { units, joiner } = speechUnits(interim);
+  const minUnits = joiner ? 16 : 40;
+  const holdBack = joiner ? 3 : 6;
+  if (units.length - confCommittedUnits < minUnits) return;
+  const end = units.length - holdBack;
+  const chunk = units.slice(confCommittedUnits, end).join(joiner).trim();
+  confCommittedUnits = end;
+  if (chunk) void runTurn(chunk);
+}
+
+function handleFinalSpeech(spoken) {
+  if (state.micRole === 'self') {
+    state.history.push({ speaker: 'self', text: spoken });
+    state.history = state.history.slice(-12);
+    logLine('you', `You: ${spoken}`);
+    toast('Heard you — waiting for partner');
+  } else if (state.screen !== 'conference' && isSelfEcho(spoken)) {
+    state.history.push({ speaker: 'self', text: spoken });
+    state.history = state.history.slice(-12);
+    logLine('you', `You (ignored echo): ${spoken}`);
+    toast('Heard you — waiting for partner');
+  } else {
+    void runTurn(spoken);
+  }
+}
 function stopMic() {
   state.micOn = false;
   recognition?.stop();
@@ -902,35 +981,33 @@ function startMic() {
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
       if (r.isFinal) {
-        const spoken = r[0].transcript.trim();
-        if (!spoken) continue;
-        if (state.micRole === 'self') {
-          state.history.push({ speaker: 'self', text: spoken });
-          state.history = state.history.slice(-12);
-          logLine('you', `You: ${spoken}`);
-          toast('Heard you — waiting for partner');
-        } else if (isSelfEcho(spoken)) {
-          state.history.push({ speaker: 'self', text: spoken });
-          state.history = state.history.slice(-12);
-          logLine('you', `You (ignored echo): ${spoken}`);
-          toast('Heard you — waiting for partner');
-        } else {
-          void runTurn(spoken);
-        }
+        const spoken = takeUncommitted(r[0].transcript);
+        confCommittedUnits = 0;
+        if (spoken) handleFinalSpeech(spoken);
       } else {
         interim += r[0].transcript;
       }
     }
     state.interim = interim;
+    if (state.screen === 'conference' && state.micRole !== 'self') flushConferenceInterim(interim);
     render();
   };
   recognition.onerror = (e) => {
-    if (e.error !== 'no-speech' && e.error !== 'aborted') {
+    if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) {
       logLine('err', `Microphone: ${e.error}`);
       stopMic();
+    } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
+      logLine('err', `Microphone: ${e.error} — reconnecting`);
     }
   };
   recognition.onend = () => {
+    // Chrome ends recognition sessions on silence/timeouts; never drop words still in interim.
+    if (state.interim.trim()) {
+      const rest = takeUncommitted(state.interim);
+      confCommittedUnits = 0;
+      state.interim = '';
+      if (rest) handleFinalSpeech(rest);
+    }
     if (state.micOn) try { recognition.start(); } catch { /* already running */ }
   };
   if (state.screen === 'hub') {

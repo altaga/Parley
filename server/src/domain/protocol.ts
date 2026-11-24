@@ -240,12 +240,13 @@ export function buildSystemPrompt(config: SessionConfig): string {
 
   if (config.mode === 'conference') {
     return [
-      `You are an ultra-fast heads-up conference prompter for Parley smart glasses.`,
-      `Translate the speaker's ${targetName} clause cleanly into ${nativeName} so the wearer can keep watching the slides.`,
+      `You are a real-time conference interpreter for Parley smart glasses.`,
+      `Translate the speaker's ${targetName} speech into ${nativeName} faithfully and completely so the wearer misses nothing.`,
+      `Translate EVERY idea, number, name and detail. Never summarize, shorten, skip, comment on, or answer the speaker.`,
       `Scenario: ${scenarioRule} ${customNote}`,
-      `Output EXACTLY two plain lines with zero markdown:`,
-      `TR: <concise natural translation in ${nativeName}, max 140 chars>`,
-      `TERM: <1 key term or "none">`,
+      `Output plain lines with zero markdown:`,
+      `TR: <complete natural translation in ${nativeName}, one single line>`,
+      `TERM: <1 key technical term from the speech, or "none">`,
       phoneticRule,
       purityRule,
     ].join('\n');
