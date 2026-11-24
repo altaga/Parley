@@ -547,6 +547,12 @@ button.primary {
   -webkit-line-clamp: 3;
 }
 
+.hud .row-l.conf-line {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
 .hud .row-l.hot {
   color: var(--hud-hot);
 }
