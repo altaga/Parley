@@ -42,7 +42,7 @@
       </div>
       <p class="muted gate-copy">Keep eye contact in live conversations and technical conferences. Enter the session code to test the 576×288 HUD and live AI pipeline.</p>
       <ul class="cap-list" aria-label="Included capabilities">
-        <li><strong>4 G2 Modes</strong><span>Conv, Conf, Presenter, Bridge</span></li>
+        <li><strong>4 Glasses Modes</strong><span>Live Chat, Conference, Teleprompter, Rescue</span></li>
         <li><strong>4-Gesture Input</strong><span>Up, down, click, double-click</span></li>
         <li><strong>Deepgram + MiniMax</strong><span>Real streaming STT &amp; replies</span></li>
         <li><strong>Telegram Read &amp; Write</strong><span>Push cards &amp; pull live cues</span></li>
@@ -64,8 +64,8 @@
           </div>
           <div id="hud" class="hud" role="log" aria-live="polite" aria-label="G2 glasses display"></div>
           <div class="bezel-foot">
-            <span id="bezel-mode">HUB</span>
-            <span id="bezel-pair">EN→JA · B1 · NETWK</span>
+            <span id="bezel-mode">LIVE CHAT</span>
+            <span id="bezel-pair">EN→JA · B1 · Networking</span>
           </div>
         </section>
 
@@ -78,27 +78,26 @@
         <p class="hint muted">Same four inputs as the official simulator. Keyboard: ↑ ↓ Enter, Shift+Enter = double click.</p>
 
         <div class="quick-bar" aria-label="Quick mode and language controls">
-          <div class="mode-pills" role="group" aria-label="Active G2 screen">
-            <button type="button" data-mode="hub" aria-pressed="true">Hub</button>
-            <button type="button" data-mode="conversation" aria-pressed="false">Conv</button>
-            <button type="button" data-mode="conference" aria-pressed="false">Conf</button>
-            <button type="button" data-mode="presenter" aria-pressed="false">Pres</button>
-            <button type="button" data-mode="bridge" aria-pressed="false">Bridge</button>
+          <div class="mode-pills" role="group" aria-label="Active G2 mode">
+            <button type="button" data-mode="conversation" aria-pressed="true">Live Chat</button>
+            <button type="button" data-mode="conference" aria-pressed="false">Conference</button>
+            <button type="button" data-mode="presenter" aria-pressed="false">Teleprompter</button>
+            <button type="button" data-mode="bridge" aria-pressed="false">Rescue</button>
           </div>
           <div class="quick-selects">
             <select id="quick-pair" aria-label="Language pair">
-              <option value="0">EN→JA</option>
-              <option value="1">EN→ES</option>
-              <option value="2">EN→DE</option>
-              <option value="3">EN→FR</option>
-              <option value="4">ES→EN</option>
-              <option value="5">ES→JA</option>
+              <option value="0">EN → JA (Japanese)</option>
+              <option value="1">EN → ES (Spanish)</option>
+              <option value="2">EN → DE (German)</option>
+              <option value="3">EN → FR (French)</option>
+              <option value="4">ES → EN (English)</option>
+              <option value="5">ES → JA (Japanese)</option>
             </select>
             <select id="quick-level" aria-label="CEFR level">
-              <option value="0">A2</option>
-              <option value="1" selected>B1</option>
-              <option value="2">B2</option>
-              <option value="3">C1</option>
+              <option value="0">A2 · Basic</option>
+              <option value="1" selected>B1 · Intermediate</option>
+              <option value="2">B2 · Upper-Int</option>
+              <option value="3">C1 · Advanced</option>
             </select>
           </div>
         </div>
@@ -148,15 +147,15 @@
         <details class="panel" id="tour-panel" open>
           <summary>Judge Walkthrough</summary>
           <ol id="tour-list" class="tour-list">
-            <li data-step="mode" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Open a G2 mode (<code>▲ ▼ ●</code> or mode pill)</span></li>
+            <li data-step="mode" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Switch glasses modes (Live Chat, Conference, Teleprompter, Rescue)</span></li>
             <li data-step="turn" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Stream a live turn (mic, WAV clip, or live utterance)</span></li>
             <li data-step="telegram" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Test Read &amp; Write (save phrase, Takeaways, or Telegram)</span></li>
-            <li data-step="back" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Return to Hub hands-free (<code>●● double-click</code>)</span></li>
+            <li data-step="back" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Return to Glasses Home (<code>●● double-click</code>)</span></li>
           </ol>
         </details>
 
         <details class="panel">
-          <summary>Script for Presenter mode</summary>
+          <summary>Script for Teleprompter mode</summary>
           <label>One line per bullet cue
             <textarea id="cues" rows="4" maxlength="800"></textarea>
           </label>

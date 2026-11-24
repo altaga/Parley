@@ -6,21 +6,21 @@ const SPEECH_LANG = { en: 'en-US', es: 'es-MX', ja: 'ja-JP', de: 'de-DE', fr: 'f
 const MAX_FILE_SECONDS = 90;
 
 const MODES = [
-  { id: 'conversation', label: 'Conversation Copilot', short: 'CONV' },
-  { id: 'conference', label: 'Conference Prompter', short: 'CONF' },
-  { id: 'presenter', label: 'Presenter Cue & Q&A', short: 'PRESENTER' },
-  { id: 'bridge', label: 'Minimal Bridge Rescue', short: 'BRIDGE' },
+  { id: 'conversation', label: 'Live Chat (1-on-1)', short: 'LIVE CHAT' },
+  { id: 'conference', label: 'Conference (Talk + Summary)', short: 'CONFERENCE' },
+  { id: 'presenter', label: 'Teleprompter (Notes + Q&A)', short: 'TELEPROMPTER' },
+  { id: 'bridge', label: 'Rescue (Quiet Assist)', short: 'RESCUE' },
 ];
 
 const SCENARIOS = [
-  ['casual', 'CASUAL'],
-  ['networking', 'NETWK'],
-  ['technical', 'TECH'],
-  ['formal', 'FORMAL'],
-  ['academic', 'ACAD'],
-  ['everyday', 'DAILY'],
-  ['debate', 'DEBATE'],
-  ['empathic', 'EMPATH'],
+  ['casual', 'Casual'],
+  ['networking', 'Networking'],
+  ['technical', 'Tech'],
+  ['formal', 'Formal'],
+  ['academic', 'Academic'],
+  ['everyday', 'Everyday'],
+  ['debate', 'Debate'],
+  ['empathic', 'Empathic'],
 ];
 
 const LEVELS = ['A2', 'B1', 'B2', 'C1'];
@@ -42,29 +42,29 @@ const DEFAULT_CUES = [
 
 const LIVE_PROMPTS = {
   ja: [
-    { tag: 'Networking · Conv', targetMode: 'conversation', text: '今日はお会いできて嬉しいです。どちらからいらっしゃいましたか？' },
-    { tag: 'Tech Talk · Conf', targetMode: 'conference', text: 'スマートグラス向けの低遅延ストリーミング推論について説明します。' },
-    { tag: 'Idiom · Bridge', targetMode: 'bridge', text: 'その件については、いったん持ち帰って検討させてください。' },
+    { tag: 'Live Chat · Networking', targetMode: 'conversation', text: '今日はお会いできて嬉しいです。どちらからいらっしゃいましたか？' },
+    { tag: 'Conference · Tech Talk', targetMode: 'conference', text: 'スマートグラス向けの低遅延ストリーミング推論について説明します。' },
+    { tag: 'Rescue · Tricky Idiom', targetMode: 'bridge', text: 'その件については、いったん持ち帰って検討させてください。' },
   ],
   es: [
-    { tag: 'Networking · Conv', targetMode: 'conversation', text: 'Qué gusto conocerte. ¿En qué proyecto estás trabajando ahora?' },
-    { tag: 'Tech Talk · Conf', targetMode: 'conference', text: 'Nuestra arquitectura transmite audio PCM por WebSocket con baja latencia.' },
-    { tag: 'Idiom · Bridge', targetMode: 'bridge', text: 'Para ir al grano, vamos a darle una vuelta antes de cerrar el trato.' },
+    { tag: 'Live Chat · Networking', targetMode: 'conversation', text: 'Qué gusto conocerte. ¿En qué proyecto estás trabajando ahora?' },
+    { tag: 'Conference · Tech Talk', targetMode: 'conference', text: 'Nuestra arquitectura transmite audio PCM por WebSocket con baja latencia.' },
+    { tag: 'Rescue · Tricky Idiom', targetMode: 'bridge', text: 'Para ir al grano, vamos a darle una vuelta antes de cerrar el trato.' },
   ],
   de: [
-    { tag: 'Networking · Conv', targetMode: 'conversation', text: 'Schön Sie kennenzulernen. Woran arbeiten Sie aktuell im Team?' },
-    { tag: 'Tech Talk · Conf', targetMode: 'conference', text: 'Wir verarbeiten Live-Sprache direkt über einen Zero-Trust-Proxy im Stream.' },
-    { tag: 'Idiom · Bridge', targetMode: 'bridge', text: 'Lassen Sie uns das kurz auf den Punkt bringen, bevor wir entscheiden.' },
+    { tag: 'Live Chat · Networking', targetMode: 'conversation', text: 'Schön Sie kennenzulernen. Woran arbeiten Sie aktuell im Team?' },
+    { tag: 'Conference · Tech Talk', targetMode: 'conference', text: 'Wir verarbeiten Live-Sprache direkt über einen Zero-Trust-Proxy im Stream.' },
+    { tag: 'Rescue · Tricky Idiom', targetMode: 'bridge', text: 'Lassen Sie uns das kurz auf den Punkt bringen, bevor wir entscheiden.' },
   ],
   fr: [
-    { tag: 'Networking · Conv', targetMode: 'conversation', text: 'Ravi de vous rencontrer. Sur quel produit travaillez-vous en ce moment ?' },
-    { tag: 'Tech Talk · Conf', targetMode: 'conference', text: 'Le flux audio passe en temps réel vers nos modèles avec une latence minimale.' },
-    { tag: 'Idiom · Bridge', targetMode: 'bridge', text: 'On va remettre ça sur le métier pour éviter tout malentendu.' },
+    { tag: 'Live Chat · Networking', targetMode: 'conversation', text: 'Ravi de vous rencontrer. Sur quel produit travaillez-vous en ce moment ?' },
+    { tag: 'Conference · Tech Talk', targetMode: 'conference', text: 'Le flux audio passe en temps réel vers nos modèles avec une latence minimale.' },
+    { tag: 'Rescue · Tricky Idiom', targetMode: 'bridge', text: 'On va remettre ça sur le métier pour éviter tout malentendu.' },
   ],
   en: [
-    { tag: 'Networking · Conv', targetMode: 'conversation', text: 'Great meeting you here — what are you building for smart glasses?' },
-    { tag: 'Tech Talk · Conf', targetMode: 'conference', text: 'We stream live 16 kHz audio frames directly into an ordered low-latency prompt.' },
-    { tag: 'Idiom · Bridge', targetMode: 'bridge', text: 'Let us circle back and table that until we see the live numbers.' },
+    { tag: 'Live Chat · Networking', targetMode: 'conversation', text: 'Great meeting you here — what are you building for smart glasses?' },
+    { tag: 'Conference · Tech Talk', targetMode: 'conference', text: 'We stream live 16 kHz audio frames directly into an ordered low-latency prompt.' },
+    { tag: 'Rescue · Tricky Idiom', targetMode: 'bridge', text: 'Let us circle back and table that until we see the live numbers.' },
   ],
 };
 
@@ -76,7 +76,7 @@ const GESTURE_LABELS = {
 };
 
 const state = {
-  screen: 'hub',
+  screen: 'conversation',
   hubCursor: 0,
   scenarioIdx: 1,
   levelIdx: 1,
@@ -201,7 +201,8 @@ function renderPromptChips() {
 function syncControls() {
   const bezelMode = $('bezel-mode');
   const bezelPair = $('bezel-pair');
-  if (bezelMode) bezelMode.textContent = state.screen.toUpperCase();
+  const activeMode = MODES.find((m) => m.id === state.screen);
+  if (bezelMode) bezelMode.textContent = state.screen === 'hub' ? 'HOME' : activeMode?.short || state.screen.toUpperCase();
   if (bezelPair) bezelPair.textContent = `${pairTag()} · ${LEVELS[state.levelIdx]} · ${scenarioShort()}`;
 
   document.querySelectorAll('.mode-pills [data-mode]').forEach((btn) => {
@@ -244,7 +245,7 @@ function render() {
   const busy = state.busy ? ' …' : '';
 
   if (state.screen === 'hub') {
-    nodes.push(el('hline', `PARLEY · ${LEVELS[state.levelIdx]} · ${scenarioShort()} · ${pairTag()}`));
+    nodes.push(el('hline', `PARLEY · HOME · ${LEVELS[state.levelIdx]} · ${scenarioShort()} · ${pairTag()}`));
     const items = [
       ...MODES.map((m) => m.label),
       `Scenario: ${scenarioShort()} (tap cycle)`,
@@ -262,7 +263,7 @@ function render() {
     );
     nodes.push(el('hfoot', state.toast || 'Up/Down move · Tap open/cycle/sync'));
   } else if (state.screen === 'conversation') {
-    nodes.push(el('hline', `PARLEY CONV · ${scenarioShort()} · ${LEVELS[state.levelIdx]} | ${micBadge()}${lat}${busy}`));
+    nodes.push(el('hline', `PARLEY · LIVE CHAT · ${LEVELS[state.levelIdx]} | ${micBadge()}${lat}${busy}`));
     nodes.push(
       box(
         [
@@ -287,17 +288,17 @@ function render() {
         }),
       ),
     );
-    nodes.push(el('hfoot', state.toast || 'Up/Down pick · Tap action · 2x-tap hub'));
+    nodes.push(el('hfoot', state.toast || 'Up/Down pick · Tap action · 2x-tap Home'));
   } else if (state.screen === 'conference') {
     const view = state.confView === 'live' ? 'LIVE' : 'TAKEAWAYS';
-    nodes.push(el('hline', `PARLEY CONF · ${scenarioShort()} · ${view} | ${micBadge()} · ${pairTag()}${lat}${busy}`));
+    nodes.push(el('hline', `PARLEY · CONFERENCE · ${view} | ${micBadge()} · ${pairTag()}${lat}${busy}`));
     if (state.confView === 'takeaways') {
       const t = state.takeaways;
       const rows = t
         ? [...t.bullets.slice(0, 2).map((b) => line(`- ${b}`, 'hot')), ...t.questions.slice(0, 2).map((q) => line(`Q: ${q}`))]
         : [line('Generating takeaways…', 'dim')];
       nodes.push(box(rows));
-      nodes.push(el('hfoot', state.toast || 'Up/Down Send TG · Tap Live · 2x-tap hub'));
+      nodes.push(el('hfoot', state.toast || 'Up/Down Send TG · Tap Live · 2x-tap Home'));
     } else {
       const end = state.conf.length - state.confOffset;
       const lines = state.conf.slice(Math.max(0, end - 4), end);
@@ -305,10 +306,10 @@ function render() {
       if (state.term) rows.push(line(`[Terms: ${state.term}]`, 'dim one'));
       if (rows.length === 0) rows.push(line(heard || 'Waiting for speaker audio in hall…', 'dim'), line('Keep eyes on the slides.', 'dim'));
       nodes.push(box(rows));
-      nodes.push(el('hfoot', 'Tap Takeaways & Q&A · Up/Down scroll · 2x-tap hub'));
+      nodes.push(el('hfoot', 'Tap Takeaways & Q&A · Up/Down scroll · 2x-tap Home'));
     }
   } else if (state.screen === 'presenter') {
-    nodes.push(el('hline', `PARLEY PRES · CUE ${state.cueIdx + 1}/${state.cues.length} | ${micBadge()} · ${PAIRS[state.pairIdx][1].toUpperCase()}${busy}`));
+    nodes.push(el('hline', `PARLEY · TELEPROMPTER · ${state.cueIdx + 1}/${state.cues.length} | ${micBadge()}${busy}`));
     nodes.push(
       box(
         [
@@ -324,9 +325,9 @@ function render() {
     });
     if (state.gloss) rows.splice(1, 0, line(state.gloss, 'dim one'));
     nodes.push(box(rows));
-    nodes.push(el('hfoot', state.toast || 'Up/Down cue · Tap Q&A bridge · 2x-tap hub'));
+    nodes.push(el('hfoot', state.toast || 'Up/Down cue · Tap Q&A bridge · 2x-tap Home'));
   } else if (state.screen === 'bridge') {
-    nodes.push(el('hline', `PARLEY BRIDGE · ${scenarioShort()} · ${LEVELS[state.levelIdx]} | ${micBadge()}${busy}`));
+    nodes.push(el('hline', `PARLEY · RESCUE · ${LEVELS[state.levelIdx]} | ${micBadge()}${busy}`));
     const rows = [];
     if (state.bridge === null) rows.push(line('Quiet standby — zero screen clutter.', 'dim'), line('HUD wakes on idioms or Tap for rescue.', 'dim'));
     else if (state.bridge === 'clear') rows.push(line('· clear ·', 'dim'));
@@ -335,7 +336,7 @@ function render() {
       state.bridge.suggestions.forEach((s, i) => rows.push(line(`${i + 1}. ${s}`, 'hot')));
     }
     nodes.push(box(rows));
-    nodes.push(el('hfoot', state.toast || 'Tap rescue · Up Send TG · Down clear · 2x-tap hub'));
+    nodes.push(el('hfoot', state.toast || 'Tap rescue · Up Send TG · Down clear · 2x-tap Home'));
   }
   hud.replaceChildren(...nodes);
   syncControls();
@@ -777,11 +778,14 @@ function startMic() {
   recognition.onend = () => {
     if (state.micOn) try { recognition.start(); } catch { /* already running */ }
   };
+  if (state.screen === 'hub') {
+    openMode('conversation');
+  }
   state.micOn = true;
   recognition.start();
   $('mic').setAttribute('aria-pressed', 'true');
   $('mic').textContent = '■ Glasses mic: on';
-  $('input-note').textContent = `Listening in ${SPEECH_LANG[PAIRS[state.pairIdx][1]]}. Open a mode on the HUD, then speak.`;
+  $('input-note').textContent = `Listening in ${SPEECH_LANG[PAIRS[state.pairIdx][1]]}. Speak now — replies appear on the glasses HUD.`;
   const echo = $('bezel-input');
   if (echo) echo.textContent = 'MIC ON';
   render();
