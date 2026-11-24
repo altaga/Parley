@@ -667,13 +667,30 @@ button.primary {
 .quick-selects {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  flex: 1 1 220px;
+  gap: 8px;
+  flex: 1 1 240px;
 }
 
+.lang-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 145px;
+  min-inline-size: 0;
+}
+
+.lang-field span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.lang-field select,
 .quick-selects select {
-  flex: 1 1 130px;
+  flex: 1 1 auto;
   max-inline-size: 100%;
+  min-inline-size: 0;
   min-block-size: 44px;
   padding-inline: 9px;
   font-size: 12.5px;

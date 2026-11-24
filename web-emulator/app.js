@@ -24,14 +24,7 @@ const SCENARIOS = [
 ];
 
 const LEVELS = ['A2', 'B1', 'B2', 'C1'];
-const PAIRS = [
-  ['en', 'ja'],
-  ['en', 'es'],
-  ['en', 'de'],
-  ['en', 'fr'],
-  ['es', 'en'],
-  ['es', 'ja'],
-];
+const LANG_CODES = ['en', 'es', 'ja', 'de', 'fr'];
 
 const DEFAULT_CUES = [
   'Problem: phones break eye contact',
@@ -92,7 +85,8 @@ const state = {
   hubCursor: 0,
   scenarioIdx: 1,
   levelIdx: 1,
-  pairIdx: 0,
+  inputLang: 'es',
+  outputLang: 'en',
   cueIdx: 0,
   prompterPlaying: false,
   prompterSpeedIdx: 1,
@@ -147,13 +141,13 @@ const cfg = () => ({
   mode: MODES.some((m) => m.id === state.screen) ? state.screen : 'conversation',
   scenario: state.customContext ? 'custom' : SCENARIOS[state.scenarioIdx][0],
   customContext: state.customContext,
-  level: LEVELS[state.levelIdx],
-  nativeLang: PAIRS[state.pairIdx][0],
-  targetLang: PAIRS[state.pairIdx][1],
+  level: state.screen === 'bridge' ? LEVELS[state.levelIdx] : 'C1',
+  nativeLang: state.outputLang,
+  targetLang: state.inputLang,
   presenterCues: state.cues,
   activeCueIndex: state.cueIdx,
 });
-const pairTag = () => `${PAIRS[state.pairIdx][0].toUpperCase()}→${PAIRS[state.pairIdx][1].toUpperCase()}`;
+const pairTag = () => `${state.inputLang.toUpperCase()}→${state.outputLang.toUpperCase()}`;
 const scenarioShort = () => (state.customContext ? 'CUSTOM' : SCENARIOS[state.scenarioIdx][1]);
 const micBadge = () => (state.micOn ? 'MIC ON' : 'READY');
 
@@ -195,7 +189,7 @@ function pulseGesture(kind) {
 }
 
 function renderPromptChips() {
-  const targetLang = PAIRS[state.pairIdx][1];
+  const targetLang = state.inputLang;
   if (renderedPromptLang === targetLang) return;
   renderedPromptLang = targetLang;
   const wrap = $('quick-prompts');
@@ -237,15 +231,29 @@ function syncControls() {
       bezelMode.textContent = state.screen === 'hub' ? 'HOME' : activeMode?.short || state.screen.toUpperCase();
     }
   }
-  if (bezelPair) bezelPair.textContent = `${pairTag()} · ${LEVELS[state.levelIdx]} · ${scenarioShort()}`;
+  if (bezelPair) {
+    bezelPair.textContent =
+      state.screen === 'bridge'
+        ? `${pairTag()} · ${LEVELS[state.levelIdx]} · ${scenarioShort()}`
+        : `${pairTag()} · ${scenarioShort()}`;
+  }
 
   document.querySelectorAll('.mode-pills [data-mode]').forEach((btn) => {
     btn.setAttribute('aria-pressed', btn.dataset.mode === state.screen ? 'true' : 'false');
   });
-  const qp = $('quick-pair');
+  const qs = $('quick-selects');
+  const li = $('lang-input');
+  const lo = $('lang-output');
   const ql = $('quick-level');
-  if (qp) qp.value = String(state.pairIdx);
-  if (ql) ql.value = String(state.levelIdx);
+  const mr = $('mic-role');
+  if (qs) qs.hidden = state.screen === 'presenter';
+  if (li) li.value = state.inputLang;
+  if (lo) lo.value = state.outputLang;
+  if (ql) {
+    ql.value = String(state.levelIdx);
+    ql.hidden = state.screen !== 'bridge';
+  }
+  if (mr) mr.hidden = state.screen !== 'conversation';
 
   const hud = $('hud');
   const pb = $('prompter-bar');
@@ -303,12 +311,12 @@ function render() {
   const busy = state.busy ? ' …' : '';
 
   if (state.screen === 'hub') {
-    nodes.push(el('hline', `PARLEY · HOME · ${LEVELS[state.levelIdx]} · ${scenarioShort()} · ${pairTag()}`));
+    nodes.push(el('hline', `PARLEY · HOME · ${scenarioShort()} · ${pairTag()}`));
     const items = [
       ...MODES.map((m) => m.label),
       `Scenario: ${scenarioShort()} (tap cycle)`,
-      `Level: ${LEVELS[state.levelIdx]} (tap cycle)`,
-      `Language: ${pairTag()} (tap cycle)`,
+      `Input Lang: ${state.inputLang.toUpperCase()} (tap cycle)`,
+      `Output Lang: ${state.outputLang.toUpperCase()} (tap cycle)`,
       'Telegram: Sync Cues & Context',
     ];
     const start = Math.max(0, Math.min(state.hubCursor - 3, Math.max(0, items.length - 7)));
@@ -321,7 +329,7 @@ function render() {
     );
     nodes.push(el('hfoot', state.toast || 'Up/Down move · Tap open/cycle/sync'));
   } else if (state.screen === 'conversation') {
-    nodes.push(el('hline', `PARLEY · LIVE CHAT · ${LEVELS[state.levelIdx]} | ${micBadge()}${lat}${busy}`));
+    nodes.push(el('hline', `PARLEY · LIVE CHAT | ${micBadge()}${lat}${busy}`));
     nodes.push(
       box(
         [line(state.gloss || (heard ? `Other: ${heard}` : 'Concept of what they say appears here…'), state.gloss ? 'hot' : 'dim')],
@@ -1072,13 +1080,16 @@ function gesture(kind) {
         openMode(MODES[state.hubCursor].id);
         return;
       } else if (state.hubCursor === MODES.length) state.scenarioIdx = (state.scenarioIdx + 1) % SCENARIOS.length;
-      else if (state.hubCursor === MODES.length + 1) state.levelIdx = (state.levelIdx + 1) % LEVELS.length;
-      else if (state.hubCursor === MODES.length + 2) {
-        state.pairIdx = (state.pairIdx + 1) % PAIRS.length;
+      else if (state.hubCursor === MODES.length + 1) {
+        const nextIdx = (LANG_CODES.indexOf(state.inputLang) + 1) % LANG_CODES.length;
+        state.inputLang = LANG_CODES[nextIdx];
         if (micOn()) {
           stopMic();
           startMic();
         }
+      } else if (state.hubCursor === MODES.length + 2) {
+        const nextIdx = (LANG_CODES.indexOf(state.outputLang) + 1) % LANG_CODES.length;
+        state.outputLang = LANG_CODES[nextIdx];
       } else {
         void syncTelegram();
         return;
@@ -1236,7 +1247,7 @@ function flushDeepgramChunk(force = false) {
   const seq = confNextSeq;
   confNextSeq += 1;
   const wav = encodeWav(merged);
-  const lang = PAIRS[state.pairIdx][1];
+  const lang = state.inputLang;
 
   confInFlight += 1;
   state.busy = true;
@@ -1404,7 +1415,7 @@ async function startConferenceDeepgramMic() {
   state.micOn = true;
   $('mic').setAttribute('aria-pressed', 'true');
   $('mic').textContent = '■ Glasses mic: on';
-  $('input-note').textContent = `Listening live with Deepgram Nova-3 (${PAIRS[state.pairIdx][1].toUpperCase()}). Speak continuously — translating in real time.`;
+  $('input-note').textContent = `Listening live with Deepgram Nova-3 (${state.inputLang.toUpperCase()}). Speak continuously — translating in real time.`;
   const echo = $('bezel-input');
   if (echo) echo.textContent = 'MIC ON';
   render();
@@ -1431,7 +1442,7 @@ function startSpeechRecognitionMic() {
   recognition = new SR();
   recognition.continuous = true;
   recognition.interimResults = true;
-  recognition.lang = SPEECH_LANG[PAIRS[state.pairIdx][1]] || 'en-US';
+  recognition.lang = SPEECH_LANG[state.inputLang] || 'en-US';
   recognition.onstart = () => committedByResult.clear();
   recognition.onresult = (e) => {
     let interim = '';
@@ -1478,7 +1489,7 @@ function startSpeechRecognitionMic() {
   recognition.start();
   $('mic').setAttribute('aria-pressed', 'true');
   $('mic').textContent = '■ Glasses mic: on';
-  $('input-note').textContent = `Listening in ${SPEECH_LANG[PAIRS[state.pairIdx][1]]}. Speak now — replies appear on the glasses HUD.`;
+  $('input-note').textContent = `Listening in ${SPEECH_LANG[state.inputLang]}. Speak now — replies appear on the glasses HUD.`;
   const echo = $('bezel-input');
   if (echo) echo.textContent = 'MIC ON';
   render();
@@ -1533,7 +1544,7 @@ async function handleFile(file) {
     note.textContent = 'Preparing audio…';
     const wav = await toWav16k(file);
     note.textContent = 'Transcribing with Deepgram Nova-3…';
-    const res = await fetch(`/api/stt?lang=${encodeURIComponent(PAIRS[state.pairIdx][1])}`, {
+    const res = await fetch(`/api/stt?lang=${encodeURIComponent(state.inputLang)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'audio/wav' },
       credentials: 'same-origin',
@@ -1652,14 +1663,21 @@ $('tg-send').addEventListener('click', () => void sendTelegram());
 $('tg-briefing').addEventListener('click', () => void sendBriefing());
 document.querySelectorAll('[data-gesture]').forEach((b) => b.addEventListener('click', () => gesture(b.dataset.gesture)));
 document.querySelectorAll('.mode-pills [data-mode]').forEach((b) => b.addEventListener('click', () => openMode(b.dataset.mode)));
-$('quick-pair')?.addEventListener('change', (e) => {
-  const idx = Number(e.target.value);
-  if (Number.isInteger(idx) && idx >= 0 && idx < PAIRS.length) {
-    state.pairIdx = idx;
+$('lang-input')?.addEventListener('change', (e) => {
+  const val = e.target.value;
+  if (LANG_CODES.includes(val)) {
+    state.inputLang = val;
     if (micOn()) {
       stopMic();
       startMic();
     }
+    render();
+  }
+});
+$('lang-output')?.addEventListener('change', (e) => {
+  const val = e.target.value;
+  if (LANG_CODES.includes(val)) {
+    state.outputLang = val;
     render();
   }
 });

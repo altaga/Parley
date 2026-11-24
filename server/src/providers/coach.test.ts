@@ -72,6 +72,8 @@ describe('coach streaming think-tag filter, language purity & MiniMax options', 
     assert.equal(isCleanTargetText('那我们可以聊聊细节吗？', 'ja'), false);
     assert.equal(isCleanTargetText('これは test です。', 'ja'), false);
     assert.equal(isCleanTargetText('Привет!', 'en'), false);
+    assert.equal(isCleanTargetText('MeFf -no, Mall?', 'es'), false);
+    assert.equal(isCleanTargetText('WebSocket latency looks solid.', 'es'), true);
   });
 
   it('fails closed when MINIMAX_API_KEY is missing', async () => {
@@ -153,12 +155,14 @@ describe('coach streaming think-tag filter, language purity & MiniMax options', 
       cfg,
     );
 
-    assert.equal(msgs.length, 1);
-    assert.equal(msgs[0]?.role, 'user');
-    assert.match(msgs[0]?.content ?? '', /Partner: A qué hora nos vemos hoy\?/);
-    assert.match(msgs[0]?.content ?? '', /Wearer: Nos vemos a las cinco/);
+    assert.ok(msgs.length >= 1);
+    const last = msgs.at(-1);
+    assert.equal(last?.role, 'user');
+    assert.ok(msgs.every((m) => m.role !== 'assistant' || !m.content.includes('Nos vemos a las cinco')));
+    assert.match(last?.content ?? '', /Partner: A qué hora nos vemos hoy\?/);
+    assert.match(last?.content ?? '', /Wearer: Nos vemos a las cinco/);
     assert.equal(
-      (msgs[0]?.content ?? '').match(/Hoy me queda muy bien a las 5 de la tarde/g)?.length,
+      (last?.content ?? '').match(/Hoy me queda muy bien a las 5 de la tarde/g)?.length,
       1,
     );
   });

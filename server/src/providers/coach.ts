@@ -195,6 +195,7 @@ export function isCleanTargetText(text: string, targetLang: SessionConfig['targe
     if (han.length >= 4 && kana / (kana + han.length) < 0.3) return false;
     return kana + han.length > 0;
   }
+  if (/(?:^|\s)[A-Z][a-z][A-Z][a-z]/.test(text) || /(?:^|\s)-[a-z]+,/i.test(text)) return false;
   return !/[\u3040-\u30ff\u4e00-\u9fff]/.test(text);
 }
 
