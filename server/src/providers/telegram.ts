@@ -85,6 +85,44 @@ export function formatTelegramCardHtml(card: TelegramCardPayload): string {
     return lines.join('\n');
   }
 
+  if (card.kind === 'briefing' && card.briefing) {
+    const b = card.briefing;
+    const lines = [`<b>Parley · Session Briefing</b>${badge}`, `<b>${escapeHtml(b.title)}</b>`];
+
+    if (b.summary.length > 0) {
+      lines.push('', '<b>Summary</b>');
+      for (const s of b.summary.slice(0, 4)) {
+        if (s.trim()) lines.push(`• ${escapeHtml(s.trim())}`);
+      }
+    }
+
+    if (b.contacts.length > 0) {
+      lines.push('', '<b>People &amp; Contacts</b>');
+      for (const c of b.contacts.slice(0, 6)) {
+        const role = c.roleOrCompany?.trim() ? ` (${escapeHtml(c.roleOrCompany.trim())})` : '';
+        const detail = c.contact?.trim() ? ` — <code>${escapeHtml(c.contact.trim())}</code>` : '';
+        lines.push(`• <b>${escapeHtml(c.name.trim())}</b>${role}${detail}`);
+      }
+    }
+
+    if (b.actionItems.length > 0) {
+      lines.push('', '<b>Action Items</b>');
+      for (const item of b.actionItems.slice(0, 5)) {
+        if (item.trim()) lines.push(`☐ ${escapeHtml(item.trim())}`);
+      }
+    }
+
+    if (b.keyTerms.length > 0) {
+      lines.push('', `<b>Key Terms:</b> ${b.keyTerms.slice(0, 6).map((t) => escapeHtml(t.trim())).join(' · ')}`);
+    }
+
+    if (b.followUpDraft?.trim()) {
+      lines.push('', '<b>Follow-Up Draft</b>', `<code>${escapeHtml(b.followUpDraft.trim())}</code>`);
+    }
+
+    return lines.join('\n');
+  }
+
   const lines = [`<b>Parley · Live Note</b>${badge}`];
   if (card.note?.trim()) lines.push(escapeHtml(card.note.trim()));
   if (card.phrase?.trim()) lines.push(escapeHtml(card.phrase.trim()));

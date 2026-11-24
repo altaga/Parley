@@ -380,6 +380,43 @@ export function attachSessionWebSocketServer(
           return;
         }
 
+        case 'telegram_send_briefing': {
+          const savedPhrases = phrasebookStore?.list().slice(0, 6).map((p) => p.phrase) ?? [];
+          const abort = new AbortController();
+          void coachProvider
+            .generateSessionBriefing(history, savedPhrases, sessionConfig, abort.signal)
+            .then(async (briefing) => {
+              if (!telegramClient.isConfigured()) {
+                sendJson(ws, { type: 'briefing_ready', briefing, telegramSent: false });
+                sendJson(ws, {
+                  type: 'error',
+                  message: 'Briefing ready, but Telegram Bot is not configured.',
+                });
+                return;
+              }
+              const sent = await telegramClient.sendCard({
+                kind: 'briefing',
+                briefing,
+                scenario: sessionConfig.scenario,
+                level: sessionConfig.level,
+                langPair: `${sessionConfig.nativeLang.toUpperCase()}->${sessionConfig.targetLang.toUpperCase()}`,
+              });
+              sendJson(ws, {
+                type: 'briefing_ready',
+                briefing,
+                telegramSent: true,
+                messageId: sent.messageId,
+              });
+              sendJson(ws, { type: 'telegram_sent', kind: 'briefing', messageId: sent.messageId });
+            })
+            .catch((err) => {
+              const message =
+                err instanceof Error && err.message ? err.message : 'Failed to extract or send session briefing.';
+              sendJson(ws, { type: 'error', message });
+            });
+          return;
+        }
+
         case 'telegram_sync': {
           if (!telegramClient.isConfigured()) {
             sendJson(ws, {

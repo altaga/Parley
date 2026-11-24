@@ -44,6 +44,39 @@ describe('Telegram bidirectional provider & authorization', () => {
     });
     assert.match(html, /Parley · Conference Takeaways/);
     assert.match(html, /&lt;edge&gt;/);
+
+    const briefingHtml = formatTelegramCardHtml({
+      kind: 'briefing',
+      scenario: 'networking',
+      level: 'B1',
+      langPair: 'EN->JA',
+      briefing: {
+        title: 'Tokyo AI Meetup & Kenji Chat',
+        summary: ['Discussed BLE streaming under 180ms'],
+        contacts: [{ name: 'Kenji <Sato>', roleOrCompany: 'EdgeLabs', contact: '@kenji_edge' }],
+        actionItems: ['Email BLE power benchmarks'],
+        keyTerms: ['Edge inference', 'BLE deltas'],
+        followUpDraft: 'Nice meeting you, Kenji!',
+      },
+    });
+    assert.match(briefingHtml, /Parley · Session Briefing/);
+    assert.match(briefingHtml, /Kenji &lt;Sato&gt;/);
+    assert.match(briefingHtml, /@kenji_edge/);
+    assert.match(briefingHtml, /People &amp; Contacts/);
+    assert.match(briefingHtml, /Follow-Up Draft/);
+
+    const noContactHtml = formatTelegramCardHtml({
+      kind: 'briefing',
+      briefing: {
+        title: 'Solo Keynote',
+        summary: ['Covered edge deployment'],
+        contacts: [],
+        actionItems: [],
+        keyTerms: [],
+      },
+    });
+    assert.doesNotMatch(noContactHtml, /People &amp; Contacts/);
+    assert.doesNotMatch(noContactHtml, /Action Items/);
   });
 
   it('fails closed when Telegram credentials are unconfigured', async () => {

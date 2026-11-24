@@ -1,10 +1,23 @@
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
-import type { TelegramCardPayload } from '../domain/protocol.js';
+import {
+  DEFAULT_SESSION_CONFIG,
+  sanitizeSessionPatch,
+  type ConversationTurn,
+  type SessionBriefing,
+  type TelegramCardPayload,
+} from '../domain/protocol.js';
 import { requireAllowedFields } from '../middleware/pipeline.js';
+import { CoachNotConfiguredError, type CoachProvider } from '../providers/coach.js';
 import { TelegramNotConfiguredError, type TelegramClient } from '../providers/telegram.js';
 import type { PhrasebookStore } from './phrasebook.js';
 
-const VALID_CARD_KINDS = new Set<TelegramCardPayload['kind']>(['phrase', 'takeaways', 'bridge', 'session_note']);
+const VALID_CARD_KINDS = new Set<TelegramCardPayload['kind']>([
+  'phrase',
+  'takeaways',
+  'bridge',
+  'session_note',
+  'briefing',
+]);
 
 function requireJson(req: Request, res: Response, next: NextFunction): void {
   const contentType = req.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
@@ -19,7 +32,11 @@ function requireJson(req: Request, res: Response, next: NextFunction): void {
   next();
 }
 
-export function createTelegramRouter(telegramClient: TelegramClient, phrasebookStore?: PhrasebookStore): Router {
+export function createTelegramRouter(
+  telegramClient: TelegramClient,
+  phrasebookStore?: PhrasebookStore,
+  coachProvider?: CoachProvider,
+): Router {
   const router = Router();
 
   router.get('/telegram/status', async (_req: Request, res: Response) => {
@@ -52,6 +69,7 @@ export function createTelegramRouter(telegramClient: TelegramClient, phrasebookS
       'questions',
       'note',
       'suggestions',
+      'briefing',
       'scenario',
       'level',
       'langPair',
@@ -71,7 +89,7 @@ export function createTelegramRouter(telegramClient: TelegramClient, phrasebookS
       if (!kind || !VALID_CARD_KINDS.has(kind)) {
         res.status(400).json({
           ok: false,
-          error: 'Field "kind" must be one of: phrase, takeaways, bridge, session_note.',
+          error: 'Field "kind" must be one of: phrase, takeaways, bridge, session_note, briefing.',
           requestId: res.locals.requestId,
         });
         return;
@@ -82,6 +100,44 @@ export function createTelegramRouter(telegramClient: TelegramClient, phrasebookS
           ? val.filter((v): v is string => typeof v === 'string').map((v) => v.trim().slice(0, 200)).filter(Boolean).slice(0, 6)
           : undefined;
 
+      let briefing: SessionBriefing | undefined;
+      if (kind === 'briefing' && body.briefing && typeof body.briefing === 'object') {
+        const raw = body.briefing as Record<string, unknown>;
+        const title = typeof raw.title === 'string' ? raw.title.trim().slice(0, 100) : '';
+        const summary = cleanList(raw.summary) ?? [];
+        const actionItems = cleanList(raw.actionItems) ?? [];
+        const keyTerms = cleanList(raw.keyTerms) ?? [];
+        const contacts = Array.isArray(raw.contacts)
+          ? raw.contacts.slice(0, 6).flatMap((c) => {
+              if (!c || typeof c !== 'object') return [];
+              const r = c as Record<string, unknown>;
+              const name = typeof r.name === 'string' ? r.name.trim().slice(0, 80) : '';
+              if (!name) return [];
+              const roleOrCompany =
+                typeof r.roleOrCompany === 'string' && r.roleOrCompany.trim()
+                  ? r.roleOrCompany.trim().slice(0, 100)
+                  : undefined;
+              const contact =
+                typeof r.contact === 'string' && r.contact.trim() ? r.contact.trim().slice(0, 120) : undefined;
+              return [{ name, ...(roleOrCompany ? { roleOrCompany } : {}), ...(contact ? { contact } : {}) }];
+            })
+          : [];
+        const followUpDraft =
+          typeof raw.followUpDraft === 'string' && raw.followUpDraft.trim()
+            ? raw.followUpDraft.trim().slice(0, 220)
+            : undefined;
+        if (title || summary.length > 0) {
+          briefing = {
+            title: title || 'Session Briefing',
+            summary,
+            contacts,
+            actionItems,
+            keyTerms,
+            ...(followUpDraft ? { followUpDraft } : {}),
+          };
+        }
+      }
+
       const card: TelegramCardPayload = {
         kind,
         phrase: typeof body.phrase === 'string' ? body.phrase.trim().slice(0, 200) : undefined,
@@ -90,13 +146,14 @@ export function createTelegramRouter(telegramClient: TelegramClient, phrasebookS
         questions: cleanList(body.questions),
         note: typeof body.note === 'string' ? body.note.trim().slice(0, 200) : undefined,
         suggestions: cleanList(body.suggestions),
+        briefing,
         scenario: typeof body.scenario === 'string' ? body.scenario.trim().slice(0, 32) : undefined,
         level: typeof body.level === 'string' ? body.level.trim().slice(0, 8) : undefined,
         langPair: typeof body.langPair === 'string' ? body.langPair.trim().slice(0, 20) : undefined,
       };
 
       const hasContent =
-        Boolean(card.phrase || card.gloss || card.note) ||
+        Boolean(card.phrase || card.gloss || card.note || card.briefing) ||
         Boolean(card.bullets?.length || card.questions?.length || card.suggestions?.length);
       if (!hasContent) {
         res.status(400).json({
@@ -118,6 +175,92 @@ export function createTelegramRouter(telegramClient: TelegramClient, phrasebookS
         res.status(502).json({
           ok: false,
           error: 'Telegram Bot send failed upstream.',
+          requestId: res.locals.requestId,
+        });
+      }
+    },
+  );
+
+  router.post(
+    '/telegram/briefing',
+    requireJson,
+    express.json({ limit: '48kb' }),
+    requireAllowedFields(['history', 'savedPhrases', 'config', 'pushToTelegram']),
+    async (req: Request, res: Response) => {
+      if (!coachProvider || coachProvider.providerName === 'unconfigured') {
+        res.status(503).json({
+          ok: false,
+          error: 'MINIMAX_API_KEY is not configured on the server.',
+          requestId: res.locals.requestId,
+        });
+        return;
+      }
+
+      const body = req.body as Record<string, unknown>;
+      const pushToTelegram = body.pushToTelegram === true;
+      if (pushToTelegram && !telegramClient.isConfigured()) {
+        res.status(503).json({
+          ok: false,
+          error: 'Telegram Bot is not configured. Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.',
+          requestId: res.locals.requestId,
+        });
+        return;
+      }
+
+      const history: ConversationTurn[] = Array.isArray(body.history)
+        ? body.history.slice(-24).flatMap((t) => {
+            if (!t || typeof t !== 'object') return [];
+            const rec = t as Record<string, unknown>;
+            const text = typeof rec.text === 'string' ? rec.text.trim().slice(0, 280) : '';
+            if (!text) return [];
+            return [{ speaker: rec.speaker === 'self' ? ('self' as const) : ('other' as const), text, ts: Date.now() }];
+          })
+        : [];
+      if (history.length === 0) {
+        res.status(400).json({
+          ok: false,
+          error: 'At least one transcript turn is required to extract a briefing.',
+          requestId: res.locals.requestId,
+        });
+        return;
+      }
+
+      const savedPhrases = Array.isArray(body.savedPhrases)
+        ? body.savedPhrases.filter((p): p is string => typeof p === 'string').map((p) => p.trim().slice(0, 160)).filter(Boolean).slice(0, 6)
+        : (phrasebookStore?.list().slice(0, 6).map((p) => p.phrase) ?? []);
+      const sessionCfg = sanitizeSessionPatch(DEFAULT_SESSION_CONFIG, body.config as never);
+
+      try {
+        const briefing = await coachProvider.generateSessionBriefing(
+          history,
+          savedPhrases,
+          sessionCfg,
+          AbortSignal.timeout(15_000),
+        );
+
+        let telegramSent = false;
+        let messageId: number | undefined;
+        if (telegramClient.isConfigured() && body.pushToTelegram !== false) {
+          const sent = await telegramClient.sendCard({
+            kind: 'briefing',
+            briefing,
+            scenario: sessionCfg.scenario,
+            level: sessionCfg.level,
+            langPair: `${sessionCfg.nativeLang.toUpperCase()}->${sessionCfg.targetLang.toUpperCase()}`,
+          });
+          telegramSent = true;
+          messageId = sent.messageId;
+        }
+
+        res.json({ ok: true, briefing, telegramSent, ...(messageId !== undefined ? { messageId } : {}) });
+      } catch (err) {
+        if (err instanceof CoachNotConfiguredError || err instanceof TelegramNotConfiguredError) {
+          res.status(503).json({ ok: false, error: err.message, requestId: res.locals.requestId });
+          return;
+        }
+        res.status(502).json({
+          ok: false,
+          error: 'Failed to extract or deliver session briefing.',
           requestId: res.locals.requestId,
         });
       }

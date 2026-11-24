@@ -8,6 +8,7 @@ import {
   requestTelemetry,
   securityHeaders,
 } from './middleware/security.js';
+import { createCoachProvider, type CoachProvider } from './providers/coach.js';
 import { createTelegramClient, type TelegramClient } from './providers/telegram.js';
 import { createHealthRouter } from './routes/health.js';
 import { createPhrasebookRouter, createPhrasebookStore, type PhrasebookStore } from './routes/phrasebook.js';
@@ -16,12 +17,13 @@ import { createTelegramRouter } from './routes/telegram.js';
 
 export function createApp(
   configOverride?: Partial<ServerConfig>,
-  deps?: { telegramClient?: TelegramClient; phrasebookStore?: PhrasebookStore },
+  deps?: { telegramClient?: TelegramClient; phrasebookStore?: PhrasebookStore; coachProvider?: CoachProvider },
 ): {
   app: Express;
   config: ServerConfig;
   telegramClient: TelegramClient;
   phrasebookStore: PhrasebookStore;
+  coachProvider: CoachProvider;
 } {
   const baseConfig = loadConfig();
   const config: ServerConfig = {
@@ -31,6 +33,7 @@ export function createApp(
 
   const telegramClient = deps?.telegramClient ?? createTelegramClient(config);
   const phrasebookStore = deps?.phrasebookStore ?? createPhrasebookStore();
+  const coachProvider = deps?.coachProvider ?? createCoachProvider(config);
 
   const app = express();
   app.disable('x-powered-by');
@@ -57,7 +60,7 @@ export function createApp(
   );
   app.use('/api', createSttRouter(config));
   app.use('/api', createPhrasebookRouter(phrasebookStore, telegramClient));
-  app.use('/api', createTelegramRouter(telegramClient, phrasebookStore));
+  app.use('/api', createTelegramRouter(telegramClient, phrasebookStore, coachProvider));
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({
@@ -69,5 +72,5 @@ export function createApp(
 
   app.use(failClosedErrorHandler);
 
-  return { app, config, telegramClient, phrasebookStore };
+  return { app, config, telegramClient, phrasebookStore, coachProvider };
 }

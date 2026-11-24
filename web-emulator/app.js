@@ -162,7 +162,7 @@ function render() {
     const allRows = [
       ...state.sugs.map((s, i) => `${i + 1}. ${s || (i === 0 ? 'Listening for natural reply…' : i === 1 ? 'Waiting for next clause…' : 'Speak or enter a turn')}`),
       'Refresh phrasing',
-      'Send #1 + Gloss to Telegram',
+      'Send Session Briefing to Telegram',
     ];
     const winStart = Math.max(0, Math.min(state.convCursor - 2, allRows.length - 4));
     const visible = allRows.slice(winStart, winStart + 4);
@@ -463,6 +463,39 @@ async function sendTelegram() {
   render();
 }
 
+async function sendBriefing() {
+  if (!state.history.length) {
+    toast('Speak or enter turns first');
+    render();
+    return;
+  }
+  toast('Extracting session briefing…');
+  render();
+  try {
+    const res = await fetch('/api/telegram', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ action: 'briefing', history: state.history, config: cfg() }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Briefing failed');
+    const b = data.briefing;
+    logLine('you', `Briefing: ${b.title}`);
+    (b.summary || []).forEach((s) => logLine('other', `• ${s}`));
+    (b.contacts || []).forEach((c) => {
+      logLine('other', `Contact: ${c.name}${c.roleOrCompany ? ` (${c.roleOrCompany})` : ''}${c.contact ? ` — ${c.contact}` : ''}`);
+    });
+    (b.actionItems || []).forEach((a) => logLine('other', `Action: ${a}`));
+    if (b.followUpDraft) logLine('you', `Draft: ${b.followUpDraft}`);
+    toast(data.telegramSent ? `Briefing sent (#${data.messageId})` : 'Briefing extracted');
+  } catch (e) {
+    toast(e.message || 'Briefing failed');
+    logLine('err', e.message || 'Briefing failed');
+  }
+  render();
+}
+
 function resetScreenState() {
   Object.assign(state, {
     heard: '',
@@ -527,7 +560,7 @@ function gesture(kind) {
         if (state.lastUtterance) void runTurn(state.lastUtterance, { record: false });
         else toast('Nothing to refresh yet');
       } else if (state.convCursor === 4) {
-        void sendTelegram();
+        void sendBriefing();
         return;
       } else if (state.sugs[state.convCursor]) {
         toast('Saved to phrasebook');
@@ -543,7 +576,7 @@ function gesture(kind) {
         void loadTakeaways();
       }
     } else if (state.confView === 'takeaways') {
-      void sendTelegram();
+      void sendBriefing();
       return;
     } else if (state.confView === 'live') {
       const dir = kind === 'up' ? 1 : -1;
@@ -745,6 +778,7 @@ $('say-form').addEventListener('submit', (e) => {
 });
 $('tg-sync').addEventListener('click', () => void syncTelegram());
 $('tg-send').addEventListener('click', () => void sendTelegram());
+$('tg-briefing').addEventListener('click', () => void sendBriefing());
 document.querySelectorAll('[data-gesture]').forEach((b) => b.addEventListener('click', () => gesture(b.dataset.gesture)));
 document.addEventListener('keydown', (e) => {
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;

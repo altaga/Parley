@@ -34,14 +34,30 @@ export interface ConversationTurn {
   ts: number;
 }
 
+export interface ExtractedContact {
+  name: string;
+  roleOrCompany?: string;
+  contact?: string;
+}
+
+export interface SessionBriefing {
+  title: string;
+  summary: string[];
+  contacts: ExtractedContact[];
+  actionItems: string[];
+  keyTerms: string[];
+  followUpDraft?: string;
+}
+
 export interface TelegramCardPayload {
-  kind: 'phrase' | 'takeaways' | 'bridge' | 'session_note';
+  kind: 'phrase' | 'takeaways' | 'bridge' | 'session_note' | 'briefing';
   phrase?: string;
   gloss?: string;
   bullets?: string[];
   questions?: string[];
   note?: string;
   suggestions?: string[];
+  briefing?: SessionBriefing;
   scenario?: string;
   level?: string;
   langPair?: string;
@@ -64,6 +80,7 @@ export type ClientWsMessage =
   | { type: 'request_takeaways' }
   | { type: 'submit_utterance'; text: string; speaker?: 'other' | 'self' }
   | { type: 'telegram_send'; card: TelegramCardPayload }
+  | { type: 'telegram_send_briefing' }
   | { type: 'telegram_sync' }
   | { type: 'clear_history' }
   | { type: 'ping' };
@@ -84,6 +101,7 @@ export type ServerWsEvent =
   | { type: 'conference_takeaways'; bullets: string[]; questions: string[] }
   | { type: 'bridge_alert'; turnId: number; note: string; suggestions: string[] }
   | { type: 'telegram_sent'; kind: TelegramCardPayload['kind']; messageId: number }
+  | { type: 'briefing_ready'; briefing: SessionBriefing; telegramSent: boolean; messageId?: number }
   | { type: 'telegram_synced'; result: TelegramCueSyncResult; config: SessionConfig }
   | {
       type: 'latency_metrics';
