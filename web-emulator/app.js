@@ -40,6 +40,41 @@ const DEFAULT_CUES = [
   'Open Q&A',
 ];
 
+const LIVE_PROMPTS = {
+  ja: [
+    { tag: 'Networking · Conv', targetMode: 'conversation', text: '今日はお会いできて嬉しいです。どちらからいらっしゃいましたか？' },
+    { tag: 'Tech Talk · Conf', targetMode: 'conference', text: 'スマートグラス向けの低遅延ストリーミング推論について説明します。' },
+    { tag: 'Idiom · Bridge', targetMode: 'bridge', text: 'その件については、いったん持ち帰って検討させてください。' },
+  ],
+  es: [
+    { tag: 'Networking · Conv', targetMode: 'conversation', text: 'Qué gusto conocerte. ¿En qué proyecto estás trabajando ahora?' },
+    { tag: 'Tech Talk · Conf', targetMode: 'conference', text: 'Nuestra arquitectura transmite audio PCM por WebSocket con baja latencia.' },
+    { tag: 'Idiom · Bridge', targetMode: 'bridge', text: 'Para ir al grano, vamos a darle una vuelta antes de cerrar el trato.' },
+  ],
+  de: [
+    { tag: 'Networking · Conv', targetMode: 'conversation', text: 'Schön Sie kennenzulernen. Woran arbeiten Sie aktuell im Team?' },
+    { tag: 'Tech Talk · Conf', targetMode: 'conference', text: 'Wir verarbeiten Live-Sprache direkt über einen Zero-Trust-Proxy im Stream.' },
+    { tag: 'Idiom · Bridge', targetMode: 'bridge', text: 'Lassen Sie uns das kurz auf den Punkt bringen, bevor wir entscheiden.' },
+  ],
+  fr: [
+    { tag: 'Networking · Conv', targetMode: 'conversation', text: 'Ravi de vous rencontrer. Sur quel produit travaillez-vous en ce moment ?' },
+    { tag: 'Tech Talk · Conf', targetMode: 'conference', text: 'Le flux audio passe en temps réel vers nos modèles avec une latence minimale.' },
+    { tag: 'Idiom · Bridge', targetMode: 'bridge', text: 'On va remettre ça sur le métier pour éviter tout malentendu.' },
+  ],
+  en: [
+    { tag: 'Networking · Conv', targetMode: 'conversation', text: 'Great meeting you here — what are you building for smart glasses?' },
+    { tag: 'Tech Talk · Conf', targetMode: 'conference', text: 'We stream live 16 kHz audio frames directly into an ordered low-latency prompt.' },
+    { tag: 'Idiom · Bridge', targetMode: 'bridge', text: 'Let us circle back and table that until we see the live numbers.' },
+  ],
+};
+
+const GESTURE_LABELS = {
+  up: '▲ UP',
+  down: '▼ DOWN',
+  click: '● CLICK',
+  double_click: '●● DOUBLE',
+};
+
 const state = {
   screen: 'hub',
   hubCursor: 0,
@@ -68,11 +103,20 @@ const state = {
   cues: [...DEFAULT_CUES],
 };
 
+const tour = {
+  mode: false,
+  turn: false,
+  telegram: false,
+  back: false,
+};
+
 let abortCtl = null;
 let confQueue = Promise.resolve();
 let recognition = null;
 let fileTimers = [];
 let toastTimer = null;
+let echoTimer = null;
+let renderedPromptLang = '';
 
 const cfg = () => ({
   mode: MODES.some((m) => m.id === state.screen) ? state.screen : 'conversation',
@@ -84,7 +128,7 @@ const cfg = () => ({
   presenterCues: state.cues,
   activeCueIndex: state.cueIdx,
 });
-const pairTag = () => `${PAIRS[state.pairIdx][0].toUpperCase()}->${PAIRS[state.pairIdx][1].toUpperCase()}`;
+const pairTag = () => `${PAIRS[state.pairIdx][0].toUpperCase()}→${PAIRS[state.pairIdx][1].toUpperCase()}`;
 const scenarioShort = () => (state.customContext ? 'CUSTOM' : SCENARIOS[state.scenarioIdx][1]);
 const micBadge = () => (state.micOn ? 'MIC ON' : 'READY');
 
@@ -107,6 +151,75 @@ function toast(text) {
     state.toast = '';
     render();
   }, 2200);
+}
+
+function pulseGesture(kind) {
+  const echo = $('bezel-input');
+  if (echo && GESTURE_LABELS[kind]) {
+    echo.textContent = GESTURE_LABELS[kind];
+    clearTimeout(echoTimer);
+    echoTimer = setTimeout(() => {
+      echo.textContent = micBadge();
+    }, 900);
+  }
+  const btn = document.querySelector(`[data-gesture="${kind}"]`);
+  if (btn) {
+    btn.classList.add('is-active');
+    setTimeout(() => btn.classList.remove('is-active'), 220);
+  }
+}
+
+function renderPromptChips() {
+  const targetLang = PAIRS[state.pairIdx][1];
+  if (renderedPromptLang === targetLang) return;
+  renderedPromptLang = targetLang;
+  const wrap = $('quick-prompts');
+  if (!wrap) return;
+  const items = LIVE_PROMPTS[targetLang] || LIVE_PROMPTS.en;
+  const nodes = items.map((item) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'prompt-chip';
+    const tag = document.createElement('span');
+    tag.className = 'prompt-tag';
+    tag.textContent = item.tag;
+    const txt = document.createElement('span');
+    txt.className = 'prompt-text';
+    txt.textContent = item.text;
+    btn.append(tag, txt);
+    btn.addEventListener('click', () => {
+      if (state.screen !== item.targetMode) {
+        openMode(item.targetMode);
+      }
+      void runTurn(item.text);
+    });
+    return btn;
+  });
+  wrap.replaceChildren(...nodes);
+}
+
+function syncControls() {
+  const bezelMode = $('bezel-mode');
+  const bezelPair = $('bezel-pair');
+  if (bezelMode) bezelMode.textContent = state.screen.toUpperCase();
+  if (bezelPair) bezelPair.textContent = `${pairTag()} · ${LEVELS[state.levelIdx]} · ${scenarioShort()}`;
+
+  document.querySelectorAll('.mode-pills [data-mode]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', btn.dataset.mode === state.screen ? 'true' : 'false');
+  });
+  const qp = $('quick-pair');
+  const ql = $('quick-level');
+  if (qp) qp.value = String(state.pairIdx);
+  if (ql) ql.value = String(state.levelIdx);
+
+  for (const [step, done] of Object.entries(tour)) {
+    const li = document.querySelector(`#tour-list li[data-step="${step}"]`);
+    if (!li) continue;
+    li.dataset.done = done ? 'true' : 'false';
+    const mark = li.querySelector('.tour-mark');
+    if (mark) mark.textContent = done ? '✓' : '○';
+  }
+  renderPromptChips();
 }
 
 const el = (cls, text) => {
@@ -225,6 +338,7 @@ function render() {
     nodes.push(el('hfoot', state.toast || 'Tap rescue · Up Send TG · Down clear · 2x-tap hub'));
   }
   hud.replaceChildren(...nodes);
+  syncControls();
 }
 
 async function streamCoach(utterance, signal) {
@@ -313,10 +427,9 @@ async function runTurn(text, { speaker = 'other', record = true } = {}) {
   const utterance = text.trim();
   if (!utterance) return;
   if (state.screen === 'hub') {
-    toast('Open a mode first');
-    render();
-    return;
+    openMode('conversation');
   }
+  tour.turn = true;
   state.heard = utterance;
   state.interim = '';
   state.lastUtterance = utterance;
@@ -347,6 +460,7 @@ async function runTurn(text, { speaker = 'other', record = true } = {}) {
 }
 
 async function loadTakeaways() {
+  tour.telegram = true;
   const items = state.history.filter((h) => h.speaker === 'other');
   if (items.length === 0) {
     state.takeaways = { bullets: ['Nothing heard yet.'], questions: [] };
@@ -374,22 +488,27 @@ async function loadTakeaways() {
 }
 
 async function refreshTelegramStatus() {
+  const dot = $('tg-dot');
   try {
     const res = await fetch('/api/telegram', { credentials: 'same-origin' });
     if (!res.ok) {
       $('tg-state').textContent = 'Telegram status unavailable';
+      if (dot) dot.dataset.tone = 'muted';
       return;
     }
     const data = await res.json();
     $('tg-state').textContent = data.configured
       ? `Connected${data.botUsername ? ` (@${data.botUsername})` : ''}`
       : 'Not configured (set TELEGRAM_BOT_TOKEN & CHAT_ID)';
+    if (dot) dot.dataset.tone = data.configured ? 'ok' : 'warn';
   } catch {
     $('tg-state').textContent = 'Telegram status unavailable';
+    if (dot) dot.dataset.tone = 'muted';
   }
 }
 
 async function syncTelegram() {
+  tour.telegram = true;
   toast('Syncing Telegram…');
   render();
   try {
@@ -430,6 +549,7 @@ async function syncTelegram() {
 }
 
 async function sendTelegram() {
+  tour.telegram = true;
   const meta = { scenario: scenarioShort(), level: LEVELS[state.levelIdx], langPair: pairTag() };
   let card = null;
   if (state.screen === 'conference' && state.takeaways) {
@@ -464,6 +584,7 @@ async function sendTelegram() {
 }
 
 async function sendBriefing() {
+  tour.telegram = true;
   if (!state.history.length) {
     toast('Speak or enter turns first');
     render();
@@ -518,7 +639,27 @@ function resetScreenState() {
   $('m-total').textContent = '—';
 }
 
+function openMode(modeId) {
+  if (modeId === 'hub') {
+    const wasInMode = state.screen !== 'hub';
+    state.screen = 'hub';
+    abortCtl?.abort();
+    if (wasInMode) tour.back = true;
+    render();
+    return;
+  }
+  const mode = MODES.find((m) => m.id === modeId);
+  if (!mode) return;
+  state.screen = mode.id;
+  state.hubCursor = MODES.findIndex((m) => m.id === mode.id);
+  resetScreenState();
+  tour.mode = true;
+  logLine('you', `Opened ${mode.label}`);
+  render();
+}
+
 function gesture(kind) {
+  pulseGesture(kind);
   const s = state.screen;
   if (s === 'hub') {
     const count = MODES.length + 4;
@@ -526,9 +667,8 @@ function gesture(kind) {
     else if (kind === 'down') state.hubCursor = (state.hubCursor + 1) % count;
     else if (kind === 'click') {
       if (state.hubCursor < MODES.length) {
-        state.screen = MODES[state.hubCursor].id;
-        resetScreenState();
-        logLine('you', `Opened ${MODES[state.hubCursor].label}`);
+        openMode(MODES[state.hubCursor].id);
+        return;
       } else if (state.hubCursor === MODES.length) state.scenarioIdx = (state.scenarioIdx + 1) % SCENARIOS.length;
       else if (state.hubCursor === MODES.length + 1) state.levelIdx = (state.levelIdx + 1) % LEVELS.length;
       else if (state.hubCursor === MODES.length + 2) {
@@ -548,6 +688,7 @@ function gesture(kind) {
   if (kind === 'double_click') {
     state.screen = 'hub';
     abortCtl?.abort();
+    tour.back = true;
     render();
     return;
   }
@@ -563,6 +704,7 @@ function gesture(kind) {
         void sendBriefing();
         return;
       } else if (state.sugs[state.convCursor]) {
+        tour.telegram = true;
         toast('Saved to phrasebook');
         logLine('you', `Saved: ${state.sugs[state.convCursor]}`);
         state.history.push({ speaker: 'self', text: state.sugs[state.convCursor] });
@@ -602,6 +744,8 @@ function stopMic() {
   recognition?.stop();
   $('mic').setAttribute('aria-pressed', 'false');
   $('mic').textContent = '🎙 Glasses mic: off';
+  const echo = $('bezel-input');
+  if (echo) echo.textContent = 'READY';
   render();
 }
 function startMic() {
@@ -638,6 +782,8 @@ function startMic() {
   $('mic').setAttribute('aria-pressed', 'true');
   $('mic').textContent = '■ Glasses mic: on';
   $('input-note').textContent = `Listening in ${SPEECH_LANG[PAIRS[state.pairIdx][1]]}. Open a mode on the HUD, then speak.`;
+  const echo = $('bezel-input');
+  if (echo) echo.textContent = 'MIC ON';
   render();
 }
 
@@ -780,6 +926,25 @@ $('tg-sync').addEventListener('click', () => void syncTelegram());
 $('tg-send').addEventListener('click', () => void sendTelegram());
 $('tg-briefing').addEventListener('click', () => void sendBriefing());
 document.querySelectorAll('[data-gesture]').forEach((b) => b.addEventListener('click', () => gesture(b.dataset.gesture)));
+document.querySelectorAll('.mode-pills [data-mode]').forEach((b) => b.addEventListener('click', () => openMode(b.dataset.mode)));
+$('quick-pair')?.addEventListener('change', (e) => {
+  const idx = Number(e.target.value);
+  if (Number.isInteger(idx) && idx >= 0 && idx < PAIRS.length) {
+    state.pairIdx = idx;
+    if (micOn()) {
+      stopMic();
+      startMic();
+    }
+    render();
+  }
+});
+$('quick-level')?.addEventListener('change', (e) => {
+  const idx = Number(e.target.value);
+  if (Number.isInteger(idx) && idx >= 0 && idx < LEVELS.length) {
+    state.levelIdx = idx;
+    render();
+  }
+});
 document.addEventListener('keydown', (e) => {
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
   if (e.key === 'ArrowUp') {
