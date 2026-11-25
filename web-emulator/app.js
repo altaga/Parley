@@ -125,6 +125,44 @@ const PROMPTER_FONTS = [
   { id: 'lg', label: 'L', cols: 28, rows: 6 },
 ];
 
+const RESCUE_INTENTS = {
+  panic: {
+    badge: 'LIFELINE',
+    slot1: 'BUY TIME',
+    slot2: 'RECOVER',
+    directive: 'Wearer froze or missed part of what was said. Give a 1-line recap in their output language, then a natural stalling phrase for line 1 and a concrete recovery reply for line 2.',
+    fallback: 'No recent speech captured yet. Give a polite universal bridge phrase to pause cleanly and ask them to continue.',
+  },
+  buy_time: {
+    badge: 'BUY TIME',
+    slot1: 'BUY TIME',
+    slot2: 'RECOVER',
+    directive: 'Wearer needs 3 seconds to think without awkward silence. Give a crisp recap, then a natural thoughtful stalling opener for line 1 and a safe bridging answer for line 2.',
+    fallback: 'Wearer was asked a tough question and needs a few seconds to structure an answer.',
+  },
+  clarify: {
+    badge: 'CLARIFY',
+    slot1: 'ASK BACK',
+    slot2: 'CONFIRM',
+    directive: 'Wearer missed a detail or condition. Summarize what is known, then give a polite request to repeat/clarify for line 1 and a confirmation check for line 2.',
+    fallback: 'Wearer missed a key number or detail and needs a polite, confident clarification question.',
+  },
+  push_back: {
+    badge: 'PUSH BACK',
+    slot1: 'SOFTEN',
+    slot2: 'COUNTER',
+    directive: 'Wearer wants to push back politely or hedge a commitment. Summarize the point, then give a warm face-saving acknowledgment for line 1 and a firm, tactful boundary or alternative for line 2.',
+    fallback: 'Partner is pushing for an immediate commitment or deadline that needs a diplomatic deferral.',
+  },
+  decode: {
+    badge: 'IDIOM',
+    slot1: 'BRIDGE',
+    slot2: 'REPLY',
+    directive: 'Decode the idiom, slang, or indirect refusal plainly in line NOTE, then give a smooth acknowledgment for line 1 and a fitting reply for line 2.',
+    fallback: 'Partner used an indirect or figurative business expression that needs plain decoding and a smooth reply.',
+  },
+};
+
 const state = {
   screen: 'conversation',
   hubCursor: 0,
@@ -136,6 +174,7 @@ const state = {
   prompterPlaying: false,
   prompterSpeedIdx: 2,
   prompterFontIdx: 1,
+  rescueIntent: 'panic',
   convCursor: 0,
   confOffset: 0,
   confView: 'live',
@@ -316,7 +355,15 @@ function syncControls() {
 
   const hud = $('hud');
   const pb = $('prompter-bar');
+  const rb = $('rescue-bar');
   if (pb) pb.hidden = state.screen !== 'presenter';
+  if (rb) rb.hidden = state.screen !== 'bridge';
+  document.querySelectorAll('[data-rescue]').forEach((btn) => {
+    const active = Boolean(state.bridge && state.bridge !== 'clear' && btn.dataset.rescue === state.rescueIntent);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    btn.disabled = state.busy;
+  });
+  if (rn) rn.disabled = state.busy;
   if (hud) {
     if ((state.screen === 'conference' && state.confView === 'live') || state.screen === 'presenter') {
       hud.dataset.layout = 'prompter';
@@ -492,39 +539,47 @@ function render() {
     nodes.push(canvas);
     if (state.toast) nodes.push(el('hfoot', state.toast));
   } else if (state.screen === 'bridge') {
-    nodes.push(el('hline', `PARLEY · RESCUE | ${micBadge()}${lat}${busy}`));
-    if (state.bridge === null) {
-      nodes.push(
-        box([
-          line('Quiet standby — zero screen clutter.', 'dim'),
-          line('Wakes on idioms or tap Rescue now.', 'dim'),
-        ]),
-      );
-    } else if (state.bridge === 'clear') {
-      nodes.push(
-        box([
-          line('· clear ·', 'dim'),
-          ...(state.heard ? [line(state.heard, 'dim one')] : []),
-        ]),
-      );
+    const intentCfg = RESCUE_INTENTS[state.rescueIntent] || RESCUE_INTENTS.panic;
+    const isAssist = Boolean(state.bridge && state.bridge !== 'clear');
+    const hdrTag = isAssist ? intentCfg.badge : micBadge();
+    nodes.push(el('hline', `PARLEY · RESCUE | ${hdrTag}${lat}${busy}`));
+    if (state.bridge === null || state.bridge === 'clear') {
+      const bufCount = state.history.length;
+      const lines = [
+        line(
+          state.bridge === 'clear'
+            ? '· clear · speech literal, staying out of your way'
+            : bufCount > 0
+              ? `Standby · ${bufCount} line${bufCount === 1 ? '' : 's'} buffered · zero clutter`
+              : 'Quiet standby — buffering recent speech…',
+          'dim',
+        ),
+        ...(state.heard ? [line(`Last: ${state.heard}`, 'dim one')] : []),
+        line('Tap click or choose an instant lifeline below.', 'dim'),
+      ];
+      nodes.push(box(lines));
     } else {
       const noteBox = box(
-        [line(state.bridge.note || 'Idiom or nuance detected', 'hot conv-heard')],
+        [
+          el('rescue-tag', 'WHAT THEY MEANT'),
+          line(state.bridge.note || 'Idiom or nuance detected', 'hot conv-heard'),
+        ],
         false,
       );
       noteBox.classList.add('conv-heard-box');
       nodes.push(noteBox);
       const sugs = (state.bridge.suggestions || []).slice(0, 2);
       if (sugs.length) {
+        const labels = [intentCfg.slot1, intentCfg.slot2];
         nodes.push(
           box(
-            sugs.map((s, i) => line(`${i + 1}. ${s}`, 'hot')),
+            sugs.map((s, i) => line(`${labels[i] || `OPT ${i + 1}`}: ${s}`, 'hot')),
             true,
           ),
         );
       }
     }
-    nodes.push(el('hfoot', state.toast || 'Tap Rescue now · Up Summary · Down clear · 2x Home'));
+    nodes.push(el('hfoot', state.toast || 'Tap Rescue · Up Summary · Down clear · 2x Home'));
   }
   hud.replaceChildren(...nodes);
   syncControls();
@@ -902,7 +957,7 @@ function enqueueConferenceChunk(utterance, { speaker = 'other', record = true, s
   );
 }
 
-async function runTurn(text, { speaker = 'other', record = true, speakerTag = '' } = {}) {
+async function runTurn(text, { speaker = 'other', record = true, speakerTag = '', preserveHeard = false } = {}) {
   const utterance = text.trim();
   if (!utterance) return;
   if (state.screen === 'conference') {
@@ -912,10 +967,13 @@ async function runTurn(text, { speaker = 'other', record = true, speakerTag = ''
     openMode('conversation');
   }
   tour.turn = true;
-  state.heard = utterance;
+  if (!preserveHeard) {
+    state.heard = utterance;
+    state.lastUtterance = utterance;
+  }
   state.interim = '';
-  state.lastUtterance = utterance;
   if (record) {
+    if (state.screen === 'bridge') state.rescueIntent = 'decode';
     state.history.push({ speaker, text: utterance });
     state.history = state.history.slice(-12);
     logLine(
@@ -1183,11 +1241,17 @@ function togglePrompter() {
   render();
 }
 
-function triggerRescueNow() {
-  const seed =
-    state.lastUtterance ||
-    'I need a polite, natural phrase to clarify or keep the conversation going.';
-  void runTurn(`Explicit rescue requested by wearer: ${seed}`, { record: false });
+function triggerRescueNow(intent = 'panic') {
+  const key = Object.hasOwn(RESCUE_INTENTS, intent) ? intent : 'panic';
+  const cfgIntent = RESCUE_INTENTS[key];
+  state.rescueIntent = key;
+  const recentBuffer = state.history
+    .slice(-3)
+    .map((h) => `${h.speaker === 'self' ? 'You' : 'Partner'}: ${h.text}`)
+    .join(' | ');
+  const contextText = recentBuffer || state.lastUtterance || cfgIntent.fallback;
+  const prompt = `Rescue intent [${key}]: ${cfgIntent.directive} Recent speech: ${contextText}`;
+  void runTurn(prompt, { record: false, preserveHeard: true });
 }
 
 function resetScreenState() {
@@ -1934,7 +1998,10 @@ document.querySelectorAll('.mobile-tabs [data-tab]').forEach((btn) =>
     syncMobileTabs();
   }),
 );
-$('rescue-now')?.addEventListener('click', () => triggerRescueNow());
+$('rescue-now')?.addEventListener('click', () => triggerRescueNow('panic'));
+document.querySelectorAll('[data-rescue]').forEach((b) =>
+  b.addEventListener('click', () => triggerRescueNow(b.dataset.rescue)),
+);
 $('prompter-play')?.addEventListener('click', () => togglePrompter());
 $('prompter-reset')?.addEventListener('click', () => {
   stopPrompter();

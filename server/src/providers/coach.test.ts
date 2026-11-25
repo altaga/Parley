@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { loadConfig } from '../config.js';
-import { DEFAULT_SESSION_CONFIG } from '../domain/protocol.js';
+import { DEFAULT_SESSION_CONFIG, buildSystemPrompt } from '../domain/protocol.js';
 import {
   buildMiniMaxRequestOptions,
   buildSessionBriefingPrompts,
@@ -318,5 +318,19 @@ describe('coach streaming think-tag filter, language purity & MiniMax options', 
     assert.doesNotMatch(systemPrompt, /followUpDraft/);
     assert.match(userPrompt, /Required output language: English/);
     assert.match(userPrompt, /strictly in English \(translating from Spanish as needed\)/);
+  });
+
+  it('builds Rescue lifeline system prompt with 3-part card and Romaji rules for JA->EN', () => {
+    const prompt = buildSystemPrompt({
+      ...DEFAULT_SESSION_CONFIG,
+      mode: 'bridge',
+      targetLang: 'ja',
+      nativeLang: 'en',
+    });
+    assert.match(prompt, /STATUS: clear/);
+    assert.match(prompt, /STATUS: assist/);
+    assert.match(prompt, /Rescue intent/);
+    assert.match(prompt, /NOTE:/);
+    assert.match(prompt, /Romaji \(日本語\)/);
   });
 });

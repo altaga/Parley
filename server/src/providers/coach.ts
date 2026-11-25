@@ -597,7 +597,7 @@ export class MiniMaxCoachProvider implements CoachProvider {
             : sessionConfig.mode === 'conversation'
               ? Math.max(opts.streamMaxTokens, 320)
               : sessionConfig.mode === 'bridge'
-                ? Math.max(opts.streamMaxTokens, 260)
+                ? Math.max(opts.streamMaxTokens, 300)
                 : opts.streamMaxTokens,
         system: buildSystemPrompt(sessionConfig),
         messages,
