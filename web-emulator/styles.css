@@ -582,7 +582,7 @@ button.primary {
   display: block;
   -webkit-line-clamp: unset;
   overflow: visible;
-  margin-block-end: 0.85cqw;
+  margin-block-end: 0.2cqw;
 }
 
 .hud .row-l.hot {
@@ -739,6 +739,23 @@ button.primary {
   margin-block-end: 10px;
 }
 
+.prompter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+#prompter-reset,
+#prompter-edit {
+  min-block-size: 44px;
+  padding-inline: 10px;
+  font-size: 12.5px;
+  font-weight: 550;
+  background: var(--surface-2);
+  border-radius: var(--radius-inner);
+}
+
 .prompter-groups {
   display: flex;
   flex-wrap: wrap;
@@ -781,10 +798,12 @@ button.primary {
   align-items: center;
 }
 
-#mic-role[aria-pressed='true'] {
+#mic-role[aria-pressed='true'],
+#rescue-now {
   background: var(--accent-wash);
   color: var(--accent);
   border-color: var(--accent);
+  font-weight: 600;
 }
 
 .metrics {
@@ -1052,15 +1071,19 @@ button.primary {
     gap: 3px;
   }
 
-  #quick-level {
-    grid-column: 1 / -1;
-  }
-
   .prompter-bar {
     padding-block: 6px;
     padding-inline: 8px;
     gap: 6px;
     margin-block-end: 8px;
+  }
+
+  .prompter-actions {
+    inline-size: 100%;
+  }
+
+  #prompter-play {
+    flex: 1 1 auto;
   }
 
   .prompter-groups {
@@ -1088,7 +1111,8 @@ button.primary {
     font-size: 14px;
   }
 
-  #mic-role {
+  #mic-role,
+  #rescue-now {
     flex: 0 0 auto;
     min-block-size: 46px;
     padding-inline: 10px;

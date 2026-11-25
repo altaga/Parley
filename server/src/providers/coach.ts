@@ -314,8 +314,11 @@ export function parseCoachLine(
       return;
     }
     if (/^NOTE:/i.test(line)) {
+      const note = line.replace(/^NOTE:\s*/i, '').trim();
       bridgeState.status = 'assist';
-      bridgeState.note = line.replace(/^NOTE:\s*/i, '').trim();
+      if (note && isCleanTargetText(note, config.nativeLang)) {
+        bridgeState.note = note;
+      }
       return;
     }
   }
@@ -333,7 +336,9 @@ export function parseCoachLine(
     const idx = Number(numbered[1]) as 1 | 2 | 3;
     const text = numbered[2].trim();
     const allowJaRomaji =
-      config.mode === 'conversation' && config.targetLang === 'ja' && config.nativeLang !== 'ja';
+      (config.mode === 'conversation' || config.mode === 'bridge') &&
+      config.targetLang === 'ja' &&
+      config.nativeLang !== 'ja';
     if (!isCleanTargetText(text, config.targetLang, allowJaRomaji)) return;
     if (config.mode === 'bridge') {
       bridgeState.status = 'assist';
@@ -465,12 +470,14 @@ export class MiniMaxCoachProvider implements CoachProvider {
 
     const hedge =
       (sessionConfig.targetLang === 'ja' || sessionConfig.nativeLang === 'ja') &&
-      (sessionConfig.mode === 'conversation' || sessionConfig.mode === 'presenter');
+      (sessionConfig.mode === 'conversation' ||
+        sessionConfig.mode === 'presenter' ||
+        sessionConfig.mode === 'bridge');
     if (!hedge) {
       return this.streamOnce(utterance, history, sessionConfig, callbacks, signal);
     }
 
-    const seen = { first: false, gloss: false, slots: new Set<number>() };
+    const seen = { first: false, gloss: false, bridge: false, slots: new Set<number>() };
     const merged: CoachStreamCallbacks = {
       onFirstToken: () => {
         if (!seen.first) {
@@ -491,7 +498,12 @@ export class MiniMaxCoachProvider implements CoachProvider {
         }
       },
       onConferenceDelta: callbacks.onConferenceDelta,
-      onBridgeAlert: callbacks.onBridgeAlert,
+      onBridgeAlert: (note, suggestions) => {
+        if (!seen.bridge && suggestions.length > 0) {
+          seen.bridge = true;
+          callbacks.onBridgeAlert(note, suggestions);
+        }
+      },
     };
 
     const results = await Promise.allSettled(
@@ -530,7 +542,9 @@ export class MiniMaxCoachProvider implements CoachProvider {
             ? Math.max(opts.streamMaxTokens, 420)
             : sessionConfig.mode === 'conversation'
               ? Math.max(opts.streamMaxTokens, 320)
-              : opts.streamMaxTokens,
+              : sessionConfig.mode === 'bridge'
+                ? Math.max(opts.streamMaxTokens, 260)
+                : opts.streamMaxTokens,
         system: buildSystemPrompt(sessionConfig),
         messages,
         ...opts.anthropicReasoning,

@@ -276,4 +276,24 @@ describe('coach streaming think-tag filter, language purity & MiniMax options', 
     assert.deepEqual(glossJaToEn, ['Saying they are happy to meet you today.']);
     assert.deepEqual(sugsJaToEn, ['Kochira koso, ureshii desu! (こちらこそ、嬉しいです！)']);
   });
+
+  it('parses bridge/Rescue JA->EN with Romaji (日本語) suggestions and rejects bare kanji lines', () => {
+    const bridgeState = { status: 'unknown' as const, note: '', suggestions: [] as string[] };
+    const cfg = { ...DEFAULT_SESSION_CONFIG, mode: 'bridge' as const, targetLang: 'ja' as const, nativeLang: 'en' as const };
+    const cb = {
+      onGloss: () => undefined,
+      onSuggestion: () => undefined,
+      onConferenceDelta: () => undefined,
+      onBridgeAlert: () => undefined,
+    };
+
+    parseCoachLine('STATUS: assist', cfg, cb, bridgeState);
+    parseCoachLine('NOTE: Polite deferral ("take it back to review").', cfg, cb, bridgeState);
+    parseCoachLine('1: Shouchi shimashita, omachi shite imasu. (承知しました、お待ちしています。)', cfg, cb, bridgeState);
+    parseCoachLine('2: 承知しました。', cfg, cb, bridgeState);
+
+    assert.equal(bridgeState.status, 'assist');
+    assert.equal(bridgeState.note, 'Polite deferral ("take it back to review").');
+    assert.deepEqual(bridgeState.suggestions, ['Shouchi shimashita, omachi shite imasu. (承知しました、お待ちしています。)']);
+  });
 });
