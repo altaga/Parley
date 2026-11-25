@@ -178,8 +178,8 @@ const JIS_KANJI: ReadonlySet<string> = (() => {
 
 function isCleanPureJapanese(core: string): boolean {
   if (SIMPLIFIED_ONLY.test(core) || DECORATIVE_SYMBOLS.test(core) || CHINESE_WORDS.test(core)) return false;
-  if (/[^\u3040-\u30ff\u4e00-\u9fff\u3000-\u303f！？～…\s0-9A-Za-z.!?'%\-]/.test(core)) return false;
-  if (/[A-Za-z]/.test(core.replace(/\b(AI|OK|PC|HUD|ms|G2)\b/g, ''))) return false;
+  if (/[^\u3040-\u30ff\u4e00-\u9fff\u3000-\u303f！？～…\s0-9A-Za-z.!?'%"’“”–—\/%\-]/.test(core)) return false;
+  if (/[A-Za-z]/.test(core.replace(/\b[A-Z0-9]{2,6}\b/g, '').replace(/\b(ms)\b/g, ''))) return false;
   if (/[:：]/.test(core) || /^\s*(なし|無し)[。.]?\s*$/.test(core)) return false;
   const han = core.match(/[\u4e00-\u9fff]/g) ?? [];
   if (JIS_KANJI.size > 1000 && han.some((c) => !JIS_KANJI.has(c))) return false;
@@ -458,7 +458,7 @@ export class MiniMaxCoachProvider implements CoachProvider {
     if (!this.apiKey) throw new CoachNotConfiguredError();
 
     const hedge =
-      sessionConfig.targetLang === 'ja' &&
+      (sessionConfig.targetLang === 'ja' || sessionConfig.nativeLang === 'ja') &&
       (sessionConfig.mode === 'conversation' || sessionConfig.mode === 'presenter');
     if (!hedge) {
       return this.streamOnce(utterance, history, sessionConfig, callbacks, signal);
