@@ -437,6 +437,48 @@ export function parseSessionBriefingJson(rawText: string, targetLang?: SessionCo
   };
 }
 
+export function buildSessionBriefingPrompts(
+  history: ReadonlyArray<ConversationTurn>,
+  savedPhrases: ReadonlyArray<string>,
+  sessionConfig: SessionConfig,
+): { systemPrompt: string; userPrompt: string } {
+  const recentTurns = history
+    .slice(-48)
+    .map((t) => `${t.speaker === 'self' ? 'Wearer' : 'Speaker'}: ${t.text.trim()}`)
+    .filter(Boolean);
+  if (recentTurns.length === 0) {
+    throw new Error('No conversation or conference transcript captured yet to summarize.');
+  }
+
+  const nativeName = LANG_NAMES[sessionConfig.nativeLang];
+  const targetName = LANG_NAMES[sessionConfig.targetLang];
+  const phrasesBlock = savedPhrases.length > 0 ? `\nSaved phrases:\n- ${savedPhrases.slice(0, 6).join('\n- ')}` : '';
+  const contextLine = sessionConfig.customContext ? `\nEvent context: ${sessionConfig.customContext}` : '';
+  const modeLabel = sessionConfig.mode === 'conference' ? 'Conference' : sessionConfig.mode === 'conversation' ? 'Live Chat' : sessionConfig.mode;
+
+  const systemPrompt = [
+    `You are Parley Summary Extractor for ${modeLabel} sessions. Output ONLY valid JSON (no markdown fences, no commentary).`,
+    'Schema:',
+    '{"title":"string","summary":["string"],"contacts":[{"name":"string","role":"string","company":"string","contact":"string"}],"highlights":["string"],"actionItems":["string"],"keyTerms":["string"]}',
+    `OUTPUT LANGUAGE (STRICT): Translate and write "title", "summary" (3-4 crisp executive bullets under 130 chars each), "highlights" (key facts, dates, metrics, prices, products, or venues under 120 chars), "actionItems", descriptive "keyTerms", and each contact's job "role" strictly in ${nativeName} — even if the transcript is in ${targetName}.`,
+    `Never copy ${targetName} sentences untranslated into "title", "summary", "highlights", or "actionItems".`,
+    'Preserve proper person names, company/organization names, emails, @handles, URLs, numbers, and technical acronyms (e.g. PCM, WebSocket, 16 kHz, 180 ms).',
+    'Populate "contacts" with EVERY person explicitly named along with their job "role", "company" / organization, and "contact" (@handle, email, or URL). Always capture company and role whenever mentioned.',
+    'STRICT ANTI-HALLUCINATION RULE: Populate "contacts", "highlights", "actionItems", and "keyTerms" ONLY from details explicitly stated in the transcript. Use [] when none exist. Never invent names, companies, roles, or numbers.',
+  ].join('\n');
+
+  const userPrompt = [
+    `Mode: ${modeLabel} | Scenario: ${sessionConfig.scenario} | Transcript language: ${targetName} | Required output language: ${nativeName}${contextLine}`,
+    '',
+    'Transcript:',
+    recentTurns.join('\n') + phrasesBlock,
+    '',
+    `IMPORTANT: Write every field in the JSON ("title", "summary", "role", "highlights", "actionItems", descriptive "keyTerms") strictly in ${nativeName} (translating from ${targetName} as needed).`,
+  ].join('\n');
+
+  return { systemPrompt, userPrompt };
+}
+
 /** Fail-closed coach provider when `MINIMAX_API_KEY` is missing. */
 export class UnconfiguredCoachProvider implements CoachProvider {
   readonly providerName = 'unconfigured';
@@ -766,33 +808,10 @@ export class MiniMaxCoachProvider implements CoachProvider {
   ): Promise<SessionBriefing> {
     if (!this.apiKey) throw new CoachNotConfiguredError();
 
-    const recentTurns = history
-      .slice(-48)
-      .map((t) => `${t.speaker === 'self' ? 'Wearer' : 'Speaker'}: ${t.text.trim()}`)
-      .filter(Boolean);
-    if (recentTurns.length === 0) {
-      throw new Error('No conversation or conference transcript captured yet to summarize.');
-    }
-
-    const nativeName = LANG_NAMES[sessionConfig.nativeLang];
-    const targetName = LANG_NAMES[sessionConfig.targetLang];
-    const phrasesBlock = savedPhrases.length > 0 ? `\nSaved phrases:\n- ${savedPhrases.slice(0, 6).join('\n- ')}` : '';
-    const contextLine = sessionConfig.customContext ? `\nEvent context: ${sessionConfig.customContext}` : '';
-    const modeLabel = sessionConfig.mode === 'conference' ? 'Conference' : sessionConfig.mode === 'conversation' ? 'Live Chat' : sessionConfig.mode;
-
-    const systemPrompt = [
-      `You are Parley Summary Extractor for ${modeLabel} sessions. Output ONLY valid JSON (no markdown fences, no commentary).`,
-      'Schema:',
-      '{"title":"string","summary":["string"],"contacts":[{"name":"string","role":"string","company":"string","contact":"string"}],"highlights":["string"],"actionItems":["string"],"keyTerms":["string"],"followUpDraft":"string"}',
-      `Write "title", "summary" (3-4 crisp executive bullets under 130 chars each), "highlights" (key facts, dates, metrics, prices, products, or venues under 120 chars), and "actionItems" in ${nativeName}.`,
-      'Populate "contacts" with EVERY person explicitly named along with their job "role", "company" / organization, and "contact" (@handle, email, or URL). Always capture company and role whenever mentioned.',
-      `Write "followUpDraft" (1 polite short direct message under 140 chars for ${sessionConfig.scenario}; no "Subject:" header, no mixed English words or simplified Chinese) strictly in natural ${targetName}.`,
-      'STRICT ANTI-HALLUCINATION RULE: Populate "contacts", "highlights", "actionItems", and "keyTerms" ONLY from details explicitly stated in the transcript. Use [] when none exist. Never invent names, companies, roles, or numbers.',
-    ].join('\n');
-
+    const { systemPrompt, userPrompt } = buildSessionBriefingPrompts(history, savedPhrases, sessionConfig);
     const rawText = await this.requestAnthropicMessage(
       systemPrompt,
-      `Mode: ${modeLabel} | Scenario: ${sessionConfig.scenario}${contextLine}\n\nTranscript:\n${recentTurns.join('\n')}${phrasesBlock}`,
+      userPrompt,
       720,
       0.15,
     );

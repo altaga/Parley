@@ -4,6 +4,7 @@ import { loadConfig } from '../config.js';
 import { DEFAULT_SESSION_CONFIG } from '../domain/protocol.js';
 import {
   buildMiniMaxRequestOptions,
+  buildSessionBriefingPrompts,
   buildTurnMessages,
   CoachNotConfiguredError,
   createCoachProvider,
@@ -299,5 +300,23 @@ describe('coach streaming think-tag filter, language purity & MiniMax options', 
     assert.equal(bridgeState.status, 'assist');
     assert.equal(bridgeState.note, 'Polite deferral ("take it back to review").');
     assert.deepEqual(bridgeState.suggestions, ['Shouchi shimashita, omachi shite imasu. (承知しました、お待ちしています。)']);
+  });
+
+  it('builds strict Output-language summary prompts without conflicting target-language drafts', () => {
+    const cfg = {
+      ...DEFAULT_SESSION_CONFIG,
+      mode: 'conference' as const,
+      targetLang: 'es' as const,
+      nativeLang: 'en' as const,
+    };
+    const { systemPrompt, userPrompt } = buildSessionBriefingPrompts(
+      [{ speaker: 'other', text: 'Soy Carlos Vega, arquitecto en NovaCloud.', ts: 1 }],
+      [],
+      cfg,
+    );
+    assert.match(systemPrompt, /OUTPUT LANGUAGE \(STRICT\):.*strictly in English/i);
+    assert.doesNotMatch(systemPrompt, /followUpDraft/);
+    assert.match(userPrompt, /Required output language: English/);
+    assert.match(userPrompt, /strictly in English \(translating from Spanish as needed\)/);
   });
 });
