@@ -45,7 +45,7 @@
         <li><strong>4 Glasses Modes</strong><span>Live Chat, Conference, Teleprompter, Rescue</span></li>
         <li><strong>4-Gesture Input</strong><span>Up, down, click, double-click</span></li>
         <li><strong>Deepgram + MiniMax</strong><span>Real streaming STT &amp; replies</span></li>
-        <li><strong>Telegram Read &amp; Write</strong><span>Push cards &amp; pull live cues</span></li>
+        <li><strong>Telegram Summaries</strong><span>Recaps with names, companies &amp; roles</span></li>
       </ul>
       <form id="gate-form" class="gate-form">
         <label for="code">Access code</label>
@@ -139,6 +139,7 @@
               title="Toggle who is speaking when using one browser microphone"
             >Mic: Partner</button>
             <button type="button" id="rescue-now" hidden>Rescue now</button>
+            <button type="button" id="tg-quick" hidden>Summary → TG</button>
           </div>
           <dl id="metrics" class="metrics" aria-label="Last turn latency">
             <div><dt>First token</dt><dd id="m-first">—</dd></div>
@@ -174,17 +175,16 @@
         </details>
 
         <details class="panel" id="tg-panel" open>
-          <summary>Telegram Sync (Read &amp; Write)</summary>
+          <summary>Telegram Summary</summary>
           <div class="tg-status-row">
             <span id="tg-dot" class="status-dot" data-tone="muted" aria-hidden="true"></span>
             <p id="tg-state" class="muted">Checking Telegram Bot status…</p>
           </div>
-          <p class="tg-cmds"><strong>Read:</strong> <code>/cue</code> <code>/context</code> <code>/phrase</code> <code>/scenario</code> · <strong>Write:</strong> Active card or structured Session Briefing</p>
+          <p class="tg-cmds">Sends a structured <strong>Live Chat</strong> or <strong>Conference</strong> summary to Telegram — highlighting names, companies, roles, key details, and action items.</p>
           <div class="row action-buttons">
-            <button type="button" id="tg-sync">Sync from Telegram</button>
-            <button type="button" id="tg-send">Send Card</button>
-            <button type="button" id="tg-briefing" class="primary">Send Session Briefing</button>
+            <button type="button" id="tg-briefing" class="primary">Send Summary to Telegram</button>
           </div>
+          <div id="tg-preview" class="tg-preview" hidden aria-live="polite"></div>
         </details>
 
         <details class="panel" id="tour-panel" open>
@@ -192,7 +192,7 @@
           <ol id="tour-list" class="tour-list">
             <li data-step="mode" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Switch glasses modes (Live Chat, Conference, Teleprompter, Rescue)</span></li>
             <li data-step="turn" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Stream a live turn (mic, WAV clip, or live utterance)</span></li>
-            <li data-step="telegram" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Test Telegram Read &amp; Write (Sync or Send Card)</span></li>
+            <li data-step="telegram" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Send a Live Chat or Conference summary to Telegram</span></li>
             <li data-step="back" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Return to Glasses Home (<code>●● double-click</code>)</span></li>
           </ol>
         </details>

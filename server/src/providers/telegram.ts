@@ -47,7 +47,7 @@ export function escapeHtml(raw: string): string {
 }
 
 export function formatTelegramCardHtml(card: TelegramCardPayload): string {
-  const headerMeta = [card.scenario, card.level, card.langPair]
+  const headerMeta = [card.scenario, card.kind === 'briefing' ? undefined : card.level, card.langPair]
     .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
     .map((v) => escapeHtml(v.trim()))
     .join(' · ');
@@ -87,33 +87,49 @@ export function formatTelegramCardHtml(card: TelegramCardPayload): string {
 
   if (card.kind === 'briefing' && card.briefing) {
     const b = card.briefing;
-    const lines = [`<b>Parley · Session Briefing</b>${badge}`, `<b>${escapeHtml(b.title)}</b>`];
+    const heading =
+      card.mode === 'conference'
+        ? 'Parley · Conference Summary'
+        : card.mode === 'conversation'
+          ? 'Parley · Live Chat Summary'
+          : card.mode === 'bridge'
+            ? 'Parley · Rescue Summary'
+            : 'Parley · Session Briefing';
+    const lines = [`<b>${heading}</b>${badge}`, `<b>${escapeHtml(b.title)}</b>`];
 
     if (b.summary.length > 0) {
       lines.push('', '<b>Summary</b>');
-      for (const s of b.summary.slice(0, 4)) {
+      for (const s of b.summary.slice(0, 5)) {
         if (s.trim()) lines.push(`• ${escapeHtml(s.trim())}`);
       }
     }
 
     if (b.contacts.length > 0) {
-      lines.push('', '<b>People &amp; Contacts</b>');
-      for (const c of b.contacts.slice(0, 6)) {
-        const role = c.roleOrCompany?.trim() ? ` (${escapeHtml(c.roleOrCompany.trim())})` : '';
-        const detail = c.contact?.trim() ? ` — <code>${escapeHtml(c.contact.trim())}</code>` : '';
-        lines.push(`• <b>${escapeHtml(c.name.trim())}</b>${role}${detail}`);
+      lines.push('', '<b>People, Companies &amp; Roles</b>');
+      for (const c of b.contacts.slice(0, 8)) {
+        const affilRaw = [c.role?.trim(), c.company?.trim()].filter(Boolean).join(' @ ') || c.roleOrCompany?.trim() || '';
+        const affil = affilRaw ? ` — ${escapeHtml(affilRaw)}` : '';
+        const detail = c.contact?.trim() ? ` · <code>${escapeHtml(c.contact.trim())}</code>` : '';
+        lines.push(`• <b>${escapeHtml(c.name.trim())}</b>${affil}${detail}`);
+      }
+    }
+
+    if ((b.highlights ?? []).length > 0) {
+      lines.push('', '<b>Key Details</b>');
+      for (const h of (b.highlights ?? []).slice(0, 6)) {
+        if (h.trim()) lines.push(`▪ ${escapeHtml(h.trim())}`);
       }
     }
 
     if (b.actionItems.length > 0) {
       lines.push('', '<b>Action Items</b>');
-      for (const item of b.actionItems.slice(0, 5)) {
+      for (const item of b.actionItems.slice(0, 6)) {
         if (item.trim()) lines.push(`☐ ${escapeHtml(item.trim())}`);
       }
     }
 
     if (b.keyTerms.length > 0) {
-      lines.push('', `<b>Key Terms:</b> ${b.keyTerms.slice(0, 6).map((t) => escapeHtml(t.trim())).join(' · ')}`);
+      lines.push('', `<b>Key Terms:</b> ${b.keyTerms.slice(0, 8).map((t) => escapeHtml(t.trim())).join(' · ')}`);
     }
 
     if (b.followUpDraft?.trim()) {

@@ -37,28 +37,68 @@ const DEFAULT_CUES = [
 
 const LIVE_PROMPTS = {
   ja: [
-    { tag: 'Live Chat · Networking', targetMode: 'conversation', text: '今日はお会いできて嬉しいです。どちらからいらっしゃいましたか？' },
-    { tag: 'Conference · Tech Talk', targetMode: 'conference', text: 'スマートグラス向けの低遅延ストリーミング推論について説明します。' },
+    {
+      tag: 'Live Chat · Networking',
+      targetMode: 'conversation',
+      text: '初めまして、株式会社EdgeLabsでCTOをしている佐藤健司です。御社のスマートグラス向けAIを見に来ました。',
+    },
+    {
+      tag: 'Conference · Tech Talk',
+      targetMode: 'conference',
+      text: 'Aether Roboticsのリードエンジニア高橋美咲です。音声からG2ディスプレイまで180ミリ秒未満で低遅延ストリーミング推論を動かしています。',
+    },
     { tag: 'Rescue · Tricky Idiom', targetMode: 'bridge', text: 'その件については、いったん持ち帰って検討させてください。' },
   ],
   es: [
-    { tag: 'Live Chat · Networking', targetMode: 'conversation', text: 'Qué gusto conocerte. ¿En qué proyecto estás trabajando ahora?' },
-    { tag: 'Conference · Tech Talk', targetMode: 'conference', text: 'Nuestra arquitectura transmite audio PCM por WebSocket con baja latencia.' },
+    {
+      tag: 'Live Chat · Networking',
+      targetMode: 'conversation',
+      text: 'Mucho gusto, soy Sofía Mendoza, directora de producto en EdgeLabs. ¿Cómo conectan Parley con los lentes G2?',
+    },
+    {
+      tag: 'Conference · Tech Talk',
+      targetMode: 'conference',
+      text: 'Soy Carlos Vega, arquitecto en NovaCloud: nuestra arquitectura transmite audio PCM de 16 kHz por WebSocket bajo 180 ms.',
+    },
     { tag: 'Rescue · Tricky Idiom', targetMode: 'bridge', text: 'Para ir al grano, vamos a darle una vuelta antes de cerrar el trato.' },
   ],
   de: [
-    { tag: 'Live Chat · Networking', targetMode: 'conversation', text: 'Schön Sie kennenzulernen. Woran arbeiten Sie aktuell im Team?' },
-    { tag: 'Conference · Tech Talk', targetMode: 'conference', text: 'Wir verarbeiten Live-Sprache direkt über einen Zero-Trust-Proxy im Stream.' },
+    {
+      tag: 'Live Chat · Networking',
+      targetMode: 'conversation',
+      text: 'Freut mich, ich bin Lukas Weber, Product Lead bei EdgeLabs. Woran arbeitet Ihr Team aktuell?',
+    },
+    {
+      tag: 'Conference · Tech Talk',
+      targetMode: 'conference',
+      text: 'Hier spricht Hannah Becker von Aether Robotics: Wir streamen Live-Sprache über einen Zero-Trust-Proxy unter 180 ms.',
+    },
     { tag: 'Rescue · Tricky Idiom', targetMode: 'bridge', text: 'Lassen Sie uns das kurz auf den Punkt bringen, bevor wir entscheiden.' },
   ],
   fr: [
-    { tag: 'Live Chat · Networking', targetMode: 'conversation', text: 'Ravi de vous rencontrer. Sur quel produit travaillez-vous en ce moment ?' },
-    { tag: 'Conference · Tech Talk', targetMode: 'conference', text: 'Le flux audio passe en temps réel vers nos modèles avec une latence minimale.' },
+    {
+      tag: 'Live Chat · Networking',
+      targetMode: 'conversation',
+      text: 'Enchanté, je suis Camille Laurent, chef de produit chez EdgeLabs. Quel cas d’usage privilégiez-vous sur les G2 ?',
+    },
+    {
+      tag: 'Conference · Tech Talk',
+      targetMode: 'conference',
+      text: 'Ici Julien Moreau d’Aether Robotics : notre flux audio 16 kHz passe en temps réel sous les 180 ms.',
+    },
     { tag: 'Rescue · Tricky Idiom', targetMode: 'bridge', text: 'On va remettre ça sur le métier pour éviter tout malentendu.' },
   ],
   en: [
-    { tag: 'Live Chat · Networking', targetMode: 'conversation', text: 'Great meeting you here — what are you building for smart glasses?' },
-    { tag: 'Conference · Tech Talk', targetMode: 'conference', text: 'We stream live 16 kHz audio frames directly into an ordered low-latency prompt.' },
+    {
+      tag: 'Live Chat · Networking',
+      targetMode: 'conversation',
+      text: 'Hi, I am Elena Rostova, VP of Product at EdgeLabs — great meeting you, what are you building for Even G2?',
+    },
+    {
+      tag: 'Conference · Tech Talk',
+      targetMode: 'conference',
+      text: 'I am Marcus Chen, Staff Engineer at NovaCloud: we stream 16 kHz PCM audio into an ordered prompt under 180 ms.',
+    },
     { tag: 'Rescue · Tricky Idiom', targetMode: 'bridge', text: 'Let us circle back and table that until we see the live numbers.' },
   ],
 };
@@ -107,6 +147,8 @@ const state = {
   takeaways: null,
   toast: '',
   busy: false,
+  briefingBusy: false,
+  lastBriefing: null,
   micOn: false,
   micRole: 'other',
   lastLatency: '',
@@ -244,12 +286,29 @@ function syncControls() {
   const lo = $('lang-output');
   const mr = $('mic-role');
   const rn = $('rescue-now');
+  const tq = $('tg-quick');
+  const tb = $('tg-briefing');
   const mb = $('micbar');
   if (qs) qs.hidden = state.screen === 'presenter';
   if (li) li.value = state.inputLang;
   if (lo) lo.value = state.outputLang;
   if (mr) mr.hidden = state.screen !== 'conversation';
   if (rn) rn.hidden = state.screen !== 'bridge';
+  if (tq) {
+    tq.hidden = !((state.screen === 'conversation' || state.screen === 'conference') && state.history.length > 0);
+    tq.disabled = state.briefingBusy;
+    tq.textContent = state.briefingBusy ? 'Sending…' : 'Summary → TG';
+  }
+  if (tb) {
+    tb.disabled = state.briefingBusy;
+    tb.textContent = state.briefingBusy
+      ? 'Sending summary…'
+      : state.screen === 'conference'
+        ? 'Send Conference Summary'
+        : state.screen === 'conversation'
+          ? 'Send Live Chat Summary'
+          : 'Send Summary to Telegram';
+  }
   if (mb) mb.hidden = state.screen === 'presenter';
 
   const hud = $('hud');
@@ -314,7 +373,7 @@ function render() {
       `Scenario: ${scenarioShort()} (tap cycle)`,
       `Input Lang: ${state.inputLang.toUpperCase()} (tap cycle)`,
       `Output Lang: ${state.outputLang.toUpperCase()} (tap cycle)`,
-      'Telegram: Sync Cues & Context',
+      'Telegram: Send Session Summary',
     ];
     const start = Math.max(0, Math.min(state.hubCursor - 3, Math.max(0, items.length - 7)));
     nodes.push(
@@ -324,7 +383,7 @@ function render() {
           .map((t, i) => line(`${start + i === state.hubCursor ? '> ' : '  '}${t}`, `one ${start + i === state.hubCursor ? 'hot' : ''}`)),
       ),
     );
-    nodes.push(el('hfoot', state.toast || 'Up/Down move · Tap open/cycle/sync'));
+    nodes.push(el('hfoot', state.toast || 'Up/Down move · Tap open/cycle/summary'));
   } else if (state.screen === 'conversation') {
     nodes.push(el('hline', `PARLEY · LIVE CHAT | ${micBadge()}${lat}${busy}`));
     let heardText = 'What they say appears here in full…';
@@ -357,7 +416,7 @@ function render() {
         true,
       ),
     );
-    nodes.push(el('hfoot', state.toast || 'Tap refresh · Up TG · Down clear · 2x Home'));
+    nodes.push(el('hfoot', state.toast || 'Tap refresh · Up Summary · Down clear · 2x Home'));
   } else if (state.screen === 'conference') {
     const view = state.confView === 'live' ? 'LIVE' : 'SUMMARY';
     if (state.confView === 'takeaways') {
@@ -439,7 +498,7 @@ function render() {
         );
       }
     }
-    nodes.push(el('hfoot', state.toast || 'Tap Rescue now · Up TG · Down clear · 2x Home'));
+    nodes.push(el('hfoot', state.toast || 'Tap Rescue now · Up Summary · Down clear · 2x Home'));
   }
   hud.replaceChildren(...nodes);
   syncControls();
@@ -903,90 +962,85 @@ async function refreshTelegramStatus() {
   }
 }
 
-async function syncTelegram() {
-  tour.telegram = true;
-  toast('Syncing Telegram…');
-  render();
-  try {
-    const res = await fetch('/api/telegram', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify({ action: 'sync' }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Telegram sync failed');
-    const r = data.result || {};
-    if (r.clearCues) {
-      state.cues = [...DEFAULT_CUES];
-      state.cueIdx = 0;
+function appendPreviewSection(root, title, rows) {
+  if (!rows.length) return;
+  const sec = document.createElement('div');
+  sec.className = 'tg-preview-section';
+  const lbl = document.createElement('p');
+  lbl.className = 'tg-preview-label';
+  lbl.textContent = title;
+  const ul = document.createElement('ul');
+  ul.className = 'tg-preview-list';
+  for (const row of rows) {
+    const li = document.createElement('li');
+    if (typeof row === 'string') {
+      li.textContent = row;
+    } else {
+      const strong = document.createElement('strong');
+      strong.textContent = row.name;
+      li.append(strong);
+      if (row.meta) {
+        const span = document.createElement('span');
+        span.className = 'tg-contact-meta';
+        span.textContent = row.meta;
+        li.append(span);
+      }
     }
-    if (Array.isArray(r.cues) && r.cues.length > 0) {
-      state.cues = r.cues;
-      state.cueIdx = 0;
-      $('cues').value = state.cues.join('\n');
-    }
-    if (typeof r.customContext === 'string') state.customContext = r.customContext;
-    if (r.scenario) {
-      const idx = SCENARIOS.findIndex((s) => s[0] === r.scenario);
-      if (idx >= 0) state.scenarioIdx = idx;
-    }
-    if (r.level) {
-      const idx = LEVELS.indexOf(r.level);
-      if (idx >= 0) state.levelIdx = idx;
-    }
-    toast(`Synced ${r.processedCount ?? 0} cmd(s)`);
-    logLine('you', `Telegram synced (${r.processedCount ?? 0} command(s))`);
-  } catch (e) {
-    toast(e.message || 'Telegram sync failed');
-    logLine('err', e.message || 'Telegram sync failed');
+    ul.append(li);
   }
-  render();
+  sec.append(lbl, ul);
+  root.append(sec);
 }
 
-async function sendTelegram() {
-  tour.telegram = true;
-  const meta = { scenario: scenarioShort(), level: LEVELS[state.levelIdx], langPair: pairTag() };
-  let card = null;
-  if (state.screen === 'conference' && state.takeaways) {
-    card = { kind: 'takeaways', bullets: state.takeaways.bullets, questions: state.takeaways.questions, ...meta };
-  } else if (state.screen === 'bridge' && state.bridge && state.bridge !== 'clear') {
-    card = { kind: 'bridge', note: state.bridge.note, suggestions: state.bridge.suggestions, ...meta };
-  } else {
-    const picked = state.sugs[Math.min(2, Math.max(0, state.convCursor))] || state.sugs[0];
-    if (picked) card = { kind: 'phrase', phrase: picked, gloss: state.gloss || state.heard, ...meta };
-  }
-  if (!card) {
-    toast('Nothing ready to send yet');
-    render();
+function renderBriefingPreview() {
+  const boxEl = $('tg-preview');
+  if (!boxEl) return;
+  const item = state.lastBriefing;
+  if (!item || !item.briefing) {
+    boxEl.hidden = true;
+    boxEl.replaceChildren();
     return;
   }
-  try {
-    const res = await fetch('/api/telegram', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify({ action: 'send', card }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Telegram send failed');
-    toast(`Sent to Telegram (#${data.messageId})`);
-    logLine('you', `Telegram card sent (#${data.messageId})`);
-  } catch (e) {
-    toast(e.message || 'Telegram send failed');
-    logLine('err', e.message || 'Telegram send failed');
+  const b = item.briefing;
+  const head = document.createElement('div');
+  head.className = 'tg-preview-head';
+  const title = document.createElement('p');
+  title.className = 'tg-preview-title';
+  title.textContent = b.title || 'Session Summary';
+  const badge = document.createElement('span');
+  badge.className = 'tg-preview-badge';
+  badge.textContent = item.telegramSent && item.messageId ? `Sent #${item.messageId}` : 'Extracted';
+  head.append(title, badge);
+
+  const tempRoot = document.createDocumentFragment();
+  tempRoot.append(head);
+
+  appendPreviewSection(tempRoot, 'Summary', (b.summary || []).slice(0, 5));
+  const contacts = (b.contacts || []).slice(0, 8).map((c) => {
+    const affil = [c.role, c.company].filter(Boolean).join(' @ ') || c.roleOrCompany || '';
+    const meta = [affil ? ` — ${affil}` : '', c.contact ? ` · ${c.contact}` : ''].join('');
+    return { name: c.name, meta };
+  });
+  appendPreviewSection(tempRoot, 'People, Companies & Roles', contacts);
+  appendPreviewSection(tempRoot, 'Key Details', (b.highlights || []).slice(0, 6));
+  appendPreviewSection(tempRoot, 'Action Items', (b.actionItems || []).slice(0, 6));
+  if (Array.isArray(b.keyTerms) && b.keyTerms.length > 0) {
+    appendPreviewSection(tempRoot, 'Key Terms', [b.keyTerms.slice(0, 8).join(' · ')]);
   }
-  render();
+  boxEl.replaceChildren(tempRoot);
+  boxEl.hidden = false;
 }
 
-async function sendBriefing() {
+async function sendBriefing({ openTab = false } = {}) {
   tour.telegram = true;
+  if (state.briefingBusy) return;
   if (!state.history.length) {
     toast('Speak or enter turns first');
     render();
     return;
   }
-  toast('Extracting session briefing…');
+  state.briefingBusy = true;
+  toast('Extracting summary…');
   render();
   try {
     const res = await fetch('/api/telegram', {
@@ -996,21 +1050,37 @@ async function sendBriefing() {
       body: JSON.stringify({ action: 'briefing', history: state.history, config: cfg() }),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Briefing failed');
+    if (!res.ok) throw new Error(data.error || 'Summary failed');
     const b = data.briefing;
-    logLine('you', `Briefing: ${b.title}`);
+    state.lastBriefing = {
+      briefing: b,
+      messageId: data.messageId,
+      telegramSent: Boolean(data.telegramSent),
+      mode: state.screen,
+    };
+    renderBriefingPreview();
+    logLine('you', `Summary: ${b.title}`);
     (b.summary || []).forEach((s) => logLine('other', `• ${s}`));
     (b.contacts || []).forEach((c) => {
-      logLine('other', `Contact: ${c.name}${c.roleOrCompany ? ` (${c.roleOrCompany})` : ''}${c.contact ? ` — ${c.contact}` : ''}`);
+      const affil = [c.role, c.company].filter(Boolean).join(' @ ') || c.roleOrCompany || '';
+      logLine('other', `Person: ${c.name}${affil ? ` (${affil})` : ''}${c.contact ? ` — ${c.contact}` : ''}`);
     });
+    (b.highlights || []).forEach((h) => logLine('other', `Detail: ${h}`));
     (b.actionItems || []).forEach((a) => logLine('other', `Action: ${a}`));
-    if (b.followUpDraft) logLine('you', `Draft: ${b.followUpDraft}`);
-    toast(data.telegramSent ? `Briefing sent (#${data.messageId})` : 'Briefing extracted');
+    toast(data.telegramSent ? `Summary sent to Telegram (#${data.messageId})` : 'Summary extracted');
+    if (openTab) {
+      mobileTab = 'tg-panel';
+      syncMobileTabs();
+      const panel = $('tg-panel');
+      if (panel) panel.open = true;
+    }
   } catch (e) {
-    toast(e.message || 'Briefing failed');
-    logLine('err', e.message || 'Briefing failed');
+    toast(e.message || 'Summary failed');
+    logLine('err', e.message || 'Summary failed');
+  } finally {
+    state.briefingBusy = false;
+    render();
   }
-  render();
 }
 
 function getPrompterLines() {
@@ -1156,7 +1226,7 @@ function gesture(kind) {
         const nextIdx = (LANG_CODES.indexOf(state.outputLang) + 1) % LANG_CODES.length;
         state.outputLang = LANG_CODES[nextIdx];
       } else {
-        void syncTelegram();
+        void sendBriefing();
         return;
       }
     }
@@ -1177,7 +1247,7 @@ function gesture(kind) {
       if (state.lastUtterance) void runTurn(state.lastUtterance, { record: false });
       else toast('Speak or pick an utterance first');
     } else if (kind === 'up') {
-      void sendTelegram();
+      void sendBriefing();
       return;
     } else if (kind === 'down') {
       state.heard = '';
@@ -1219,7 +1289,7 @@ function gesture(kind) {
       triggerRescueNow();
       return;
     } else if (kind === 'up') {
-      void sendTelegram();
+      void sendBriefing();
       return;
     } else state.bridge = null;
   }
@@ -1726,9 +1796,8 @@ $('say-form').addEventListener('submit', (e) => {
   $('say').value = '';
   void runTurn(t);
 });
-$('tg-sync').addEventListener('click', () => void syncTelegram());
-$('tg-send').addEventListener('click', () => void sendTelegram());
 $('tg-briefing').addEventListener('click', () => void sendBriefing());
+$('tg-quick')?.addEventListener('click', () => void sendBriefing({ openTab: true }));
 document.querySelectorAll('[data-gesture]').forEach((b) => b.addEventListener('click', () => gesture(b.dataset.gesture)));
 document.querySelectorAll('.mode-pills [data-mode]').forEach((b) => b.addEventListener('click', () => openMode(b.dataset.mode)));
 $('lang-input')?.addEventListener('change', (e) => {

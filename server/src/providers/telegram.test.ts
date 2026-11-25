@@ -47,23 +47,45 @@ describe('Telegram bidirectional provider & authorization', () => {
 
     const briefingHtml = formatTelegramCardHtml({
       kind: 'briefing',
+      mode: 'conference',
       scenario: 'networking',
       level: 'B1',
       langPair: 'EN->JA',
       briefing: {
         title: 'Tokyo AI Meetup & Kenji Chat',
         summary: ['Discussed BLE streaming under 180ms'],
-        contacts: [{ name: 'Kenji <Sato>', roleOrCompany: 'EdgeLabs', contact: '@kenji_edge' }],
+        contacts: [
+          { name: 'Kenji <Sato>', role: 'Staff Engineer', company: 'EdgeLabs', contact: '@kenji_edge' },
+        ],
+        highlights: ['Latency budget: 180ms end-to-end'],
         actionItems: ['Email BLE power benchmarks'],
         keyTerms: ['Edge inference', 'BLE deltas'],
         followUpDraft: 'Nice meeting you, Kenji!',
       },
     });
-    assert.match(briefingHtml, /Parley · Session Briefing/);
-    assert.match(briefingHtml, /Kenji &lt;Sato&gt;/);
+    assert.match(briefingHtml, /Parley · Conference Summary/);
+    assert.doesNotMatch(briefingHtml, /· B1 ·/);
+    assert.match(briefingHtml, /Kenji &lt;Sato&gt;<\/b> — Staff Engineer @ EdgeLabs/);
     assert.match(briefingHtml, /@kenji_edge/);
-    assert.match(briefingHtml, /People &amp; Contacts/);
+    assert.match(briefingHtml, /People, Companies &amp; Roles/);
+    assert.match(briefingHtml, /Key Details/);
+    assert.match(briefingHtml, /Latency budget: 180ms end-to-end/);
     assert.match(briefingHtml, /Follow-Up Draft/);
+
+    const liveChatHtml = formatTelegramCardHtml({
+      kind: 'briefing',
+      mode: 'conversation',
+      langPair: 'ES->EN',
+      briefing: {
+        title: 'Intro with Sofia',
+        summary: ['Met Sofia at Booth 4'],
+        contacts: [{ name: 'Sofia', roleOrCompany: 'PM @ CloudScale' }],
+        actionItems: [],
+        keyTerms: [],
+      },
+    });
+    assert.match(liveChatHtml, /Parley · Live Chat Summary/);
+    assert.match(liveChatHtml, /Sofia<\/b> — PM @ CloudScale/);
 
     const noContactHtml = formatTelegramCardHtml({
       kind: 'briefing',
@@ -75,7 +97,8 @@ describe('Telegram bidirectional provider & authorization', () => {
         keyTerms: [],
       },
     });
-    assert.doesNotMatch(noContactHtml, /People &amp; Contacts/);
+    assert.doesNotMatch(noContactHtml, /People, Companies &amp; Roles/);
+    assert.doesNotMatch(noContactHtml, /Key Details/);
     assert.doesNotMatch(noContactHtml, /Action Items/);
   });
 

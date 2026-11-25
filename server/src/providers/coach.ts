@@ -390,24 +390,35 @@ export function parseSessionBriefingJson(rawText: string, targetLang?: SessionCo
       ? val.map((item) => cleanStr(item, maxLen)).filter(Boolean).slice(0, maxItems)
       : [];
 
-  const title = cleanStr(parsed.title, 100);
-  const summary = cleanStrArray(parsed.summary, 4, 180);
-  const actionItems = cleanStrArray(parsed.actionItems, 5, 160);
-  const keyTerms = cleanStrArray(parsed.keyTerms, 6, 80);
+  const title = cleanStr(parsed.title, 120);
+  const summary = cleanStrArray(parsed.summary, 5, 200);
+  const highlights = cleanStrArray(parsed.highlights, 6, 140);
+  const actionItems = cleanStrArray(parsed.actionItems, 6, 160);
+  const keyTerms = cleanStrArray(parsed.keyTerms, 8, 80);
   const rawDraft = cleanStr(parsed.followUpDraft, 220);
   const followUpDraft = rawDraft && isCleanBriefingDraft(rawDraft, targetLang) ? rawDraft : undefined;
 
   const contacts: ExtractedContact[] = Array.isArray(parsed.contacts)
     ? parsed.contacts
-        .slice(0, 6)
+        .slice(0, 8)
         .flatMap((c): ExtractedContact[] => {
           if (!c || typeof c !== 'object') return [];
           const rec = c as Record<string, unknown>;
           const name = cleanStr(rec.name, 80);
           if (!name) return [];
+          const role = cleanStr(rec.role, 80) || undefined;
+          const company = cleanStr(rec.company, 80) || undefined;
           const roleOrCompany = cleanStr(rec.roleOrCompany, 100) || undefined;
           const contact = cleanStr(rec.contact, 120) || undefined;
-          return [{ name, ...(roleOrCompany ? { roleOrCompany } : {}), ...(contact ? { contact } : {}) }];
+          return [
+            {
+              name,
+              ...(role ? { role } : {}),
+              ...(company ? { company } : {}),
+              ...(roleOrCompany ? { roleOrCompany } : {}),
+              ...(contact ? { contact } : {}),
+            },
+          ];
         })
     : [];
 
@@ -416,9 +427,10 @@ export function parseSessionBriefingJson(rawText: string, targetLang?: SessionCo
   }
 
   return {
-    title: title || 'Session Briefing',
+    title: title || 'Session Summary',
     summary,
     contacts,
+    ...(highlights.length > 0 ? { highlights } : {}),
     actionItems,
     keyTerms,
     ...(followUpDraft ? { followUpDraft } : {}),
@@ -755,7 +767,7 @@ export class MiniMaxCoachProvider implements CoachProvider {
     if (!this.apiKey) throw new CoachNotConfiguredError();
 
     const recentTurns = history
-      .slice(-24)
+      .slice(-48)
       .map((t) => `${t.speaker === 'self' ? 'Wearer' : 'Speaker'}: ${t.text.trim()}`)
       .filter(Boolean);
     if (recentTurns.length === 0) {
@@ -766,20 +778,22 @@ export class MiniMaxCoachProvider implements CoachProvider {
     const targetName = LANG_NAMES[sessionConfig.targetLang];
     const phrasesBlock = savedPhrases.length > 0 ? `\nSaved phrases:\n- ${savedPhrases.slice(0, 6).join('\n- ')}` : '';
     const contextLine = sessionConfig.customContext ? `\nEvent context: ${sessionConfig.customContext}` : '';
+    const modeLabel = sessionConfig.mode === 'conference' ? 'Conference' : sessionConfig.mode === 'conversation' ? 'Live Chat' : sessionConfig.mode;
 
     const systemPrompt = [
-      'You are Parley Dossier Extractor. Output ONLY valid JSON (no markdown fences, no commentary).',
+      `You are Parley Summary Extractor for ${modeLabel} sessions. Output ONLY valid JSON (no markdown fences, no commentary).`,
       'Schema:',
-      '{"title":"string","summary":["string"],"contacts":[{"name":"string","roleOrCompany":"string","contact":"string"}],"actionItems":["string"],"keyTerms":["string"],"followUpDraft":"string"}',
-      `Write "title", "summary" (2-3 short crisp bullets under 110 chars each), and "actionItems" in ${nativeName}.`,
-      `Write "followUpDraft" (1 polite short direct message under 140 chars for ${sessionConfig.scenario} / CEFR ${sessionConfig.level}; no "Subject:" header, no mixed English words or simplified Chinese) strictly in natural ${targetName}.`,
-      'STRICT ANTI-HALLUCINATION RULE: Populate "contacts" (names, companies/roles, emails, @handles, URLs) and "actionItems" ONLY if explicitly mentioned in the transcript. Use [] when none exist.',
+      '{"title":"string","summary":["string"],"contacts":[{"name":"string","role":"string","company":"string","contact":"string"}],"highlights":["string"],"actionItems":["string"],"keyTerms":["string"],"followUpDraft":"string"}',
+      `Write "title", "summary" (3-4 crisp executive bullets under 130 chars each), "highlights" (key facts, dates, metrics, prices, products, or venues under 120 chars), and "actionItems" in ${nativeName}.`,
+      'Populate "contacts" with EVERY person explicitly named along with their job "role", "company" / organization, and "contact" (@handle, email, or URL). Always capture company and role whenever mentioned.',
+      `Write "followUpDraft" (1 polite short direct message under 140 chars for ${sessionConfig.scenario}; no "Subject:" header, no mixed English words or simplified Chinese) strictly in natural ${targetName}.`,
+      'STRICT ANTI-HALLUCINATION RULE: Populate "contacts", "highlights", "actionItems", and "keyTerms" ONLY from details explicitly stated in the transcript. Use [] when none exist. Never invent names, companies, roles, or numbers.',
     ].join('\n');
 
     const rawText = await this.requestAnthropicMessage(
       systemPrompt,
-      `Mode: ${sessionConfig.mode} | Scenario: ${sessionConfig.scenario}${contextLine}\n\nTranscript:\n${recentTurns.join('\n')}${phrasesBlock}`,
-      360,
+      `Mode: ${modeLabel} | Scenario: ${sessionConfig.scenario}${contextLine}\n\nTranscript:\n${recentTurns.join('\n')}${phrasesBlock}`,
+      720,
       0.15,
     );
 

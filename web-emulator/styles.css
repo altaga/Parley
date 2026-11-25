@@ -799,11 +799,17 @@ button.primary {
 }
 
 #mic-role[aria-pressed='true'],
-#rescue-now {
+#rescue-now,
+#tg-quick {
   background: var(--accent-wash);
   color: var(--accent);
   border-color: var(--accent);
   font-weight: 600;
+}
+
+#tg-quick {
+  min-block-size: 44px;
+  padding-inline: 12px;
 }
 
 .metrics {
@@ -907,6 +913,79 @@ button.primary {
   margin-block: 0 10px;
   margin-inline: 0;
   font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+#tg-briefing {
+  inline-size: 100%;
+}
+
+.tg-preview {
+  margin-block-start: 12px;
+  padding-block: 10px;
+  padding-inline: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-mid);
+  display: grid;
+  gap: 8px;
+}
+
+.tg-preview[hidden] {
+  display: none;
+}
+
+.tg-preview-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tg-preview-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.tg-preview-badge {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  padding-block: 2px;
+  padding-inline: 7px;
+  border-radius: 999px;
+  background: var(--accent-wash);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+
+.tg-preview-section {
+  display: grid;
+  gap: 3px;
+}
+
+.tg-preview-label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.tg-preview-list {
+  margin: 0;
+  padding-inline-start: 16px;
+  display: grid;
+  gap: 3px;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.tg-contact-meta {
   color: var(--text-muted);
 }
 
@@ -1112,7 +1191,8 @@ button.primary {
   }
 
   #mic-role,
-  #rescue-now {
+  #rescue-now,
+  #tg-quick {
     flex: 0 0 auto;
     min-block-size: 46px;
     padding-inline: 10px;
