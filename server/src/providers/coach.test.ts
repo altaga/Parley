@@ -75,6 +75,9 @@ describe('coach streaming think-tag filter, language purity & MiniMax options', 
     assert.equal(isCleanTargetText('MeFf -no, Mall?', 'es'), false);
     assert.equal(isCleanTargetText('WebSocket latency looks solid.', 'es'), true);
     assert.equal(isCleanTargetText('Hontou ni kimochi ii desu ne! (本当に気持ちいいですね！)', 'ja', true), true);
+    assert.equal(isCleanTargetText('Oai dekite ureshii desu! (お会いできて嬉しいです！)', 'ja', true), true);
+    assert.equal(isCleanTargetText('O-mei dekite ureshii desu! (お会いできて嬉しいです！)', 'ja', true), false);
+    assert.equal(isCleanTargetText('Toukyou kara came mashita. (東京から来ました。)', 'ja', true), false);
     assert.equal(isCleanTargetText('これは test です。', 'ja', true), false);
     assert.equal(isCleanTargetText('Hontou ni kimochi ii desu ne! (那我们可以？)', 'ja', true), false);
   });
