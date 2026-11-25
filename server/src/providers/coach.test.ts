@@ -241,6 +241,22 @@ describe('coach streaming think-tag filter, language purity & MiniMax options', 
     assert.deepEqual(glossEnToJa, ['今朝のデモはどうだったか聞いています。']);
     assert.deepEqual(sugsEnToJa, ['Really well, they loved the live latency.']);
 
+    const glossPunct: string[] = [];
+    parseCoachLine(
+      'GLOSS: ここで会えて嬉しいです — スマートグラス向けにSDKで何を作っていますか？',
+      cfgEnToJa,
+      {
+        onGloss: (g) => glossPunct.push(g),
+        onSuggestion: () => undefined,
+        onConferenceDelta: () => undefined,
+        onBridgeAlert: () => undefined,
+      },
+      bridgeState1,
+    );
+    assert.deepEqual(glossPunct, [
+      'ここで会えて嬉しいです — スマートグラス向けにSDKで何を作っていますか？',
+    ]);
+
     const bridgeState2 = { status: 'unknown' as const, note: '', suggestions: [] };
     const glossJaToEn: string[] = [];
     const sugsJaToEn: string[] = [];
