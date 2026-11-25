@@ -30,8 +30,9 @@ function normalizeText(input: string): string {
     .trim();
 }
 
-function toCjkBigrams(text: string): Set<string> {
-  const chars = Array.from(text.replace(/\s+/g, ''));
+function toCjkBigrams(text: string, cjkOnly = false): Set<string> {
+  const source = text.replace(/\s+/g, '');
+  const chars = cjkOnly ? Array.from(source).filter((ch) => CJK_REGEX.test(ch)) : Array.from(source);
   const bigrams = new Set<string>();
   if (chars.length === 0) return bigrams;
   if (chars.length === 1) {
@@ -71,8 +72,11 @@ export function computeTextOverlap(a: string, b: string): number {
   if (!normA || !normB) return 0;
   if (normA === normB) return 1;
 
-  if (CJK_REGEX.test(normA) || CJK_REGEX.test(normB)) {
-    return computeSetOverlap(toCjkBigrams(normA), toCjkBigrams(normB));
+  const hasCjkA = CJK_REGEX.test(normA);
+  const hasCjkB = CJK_REGEX.test(normB);
+  if (hasCjkA || hasCjkB) {
+    const cjkOnly = hasCjkA && hasCjkB;
+    return computeSetOverlap(toCjkBigrams(normA, cjkOnly), toCjkBigrams(normB, cjkOnly));
   }
   return computeSetOverlap(toWordTokens(normA), toWordTokens(normB));
 }

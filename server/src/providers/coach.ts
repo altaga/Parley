@@ -176,24 +176,53 @@ const JIS_KANJI: ReadonlySet<string> = (() => {
   return set;
 })();
 
+function isCleanPureJapanese(core: string): boolean {
+  if (SIMPLIFIED_ONLY.test(core) || DECORATIVE_SYMBOLS.test(core) || CHINESE_WORDS.test(core)) return false;
+  if (/[^\u3040-\u30ff\u4e00-\u9fff\u3000-\u303f！？～…\s0-9A-Za-z.!?'%\-]/.test(core)) return false;
+  if (/[A-Za-z]/.test(core.replace(/\b(AI|OK|PC|HUD|ms|G2)\b/g, ''))) return false;
+  if (/[:：]/.test(core) || /^\s*(なし|無し)[。.]?\s*$/.test(core)) return false;
+  const han = core.match(/[\u4e00-\u9fff]/g) ?? [];
+  if (JIS_KANJI.size > 1000 && han.some((c) => !JIS_KANJI.has(c))) return false;
+  const kana = (core.match(/[\u3040-\u30ff]/g) ?? []).length;
+  if (han.length >= 4 && kana / (kana + han.length) < 0.3) return false;
+  return kana + han.length > 0;
+}
+
+function isCleanRomaji(segment: string): boolean {
+  const s = segment.trim();
+  return (
+    /^[A-Za-z0-9\s.,!?'"’\-āīūēōĀĪŪĒŌ]+$/.test(s) &&
+    /[A-Za-z]{2,}/.test(s) &&
+    !/(?:^|\s)[A-Z][a-z][A-Z][a-z]/.test(s)
+  );
+}
+
 /**
  * Guards against model language leakage (Chinese, Cyrillic, Devanagari, decorative kaomoji,
- * or stray CJK in non-Japanese target text).
+ * or stray CJK in non-Japanese target text). Allows `Romaji (日本語)` pairs when `allowRomaji` is true.
  */
-export function isCleanTargetText(text: string, targetLang: SessionConfig['targetLang']): boolean {
+export function isCleanTargetText(
+  text: string,
+  targetLang: SessionConfig['targetLang'],
+  allowRomaji = false,
+): boolean {
   if (FOREIGN_SCRIPTS.test(text)) return false;
   if (targetLang === 'ja') {
+    if (allowRomaji) {
+      const pair = /^(.+?)\s*[（(]([^()（）]+)[)）]\s*$/.exec(text.trim());
+      if (pair) {
+        const left = pair[1]!.trim();
+        const right = pair[2]!.trim();
+        return (
+          (isCleanRomaji(left) && isCleanPureJapanese(right)) ||
+          (isCleanPureJapanese(left) && isCleanRomaji(right))
+        );
+      }
+      return false;
+    }
     if (/[(（][^)）]*[A-Za-z][^)）]*[)）]/.test(text)) return false;
     const core = text.replace(/[(（][^)）]*[)）]/g, ' ');
-    if (SIMPLIFIED_ONLY.test(core) || DECORATIVE_SYMBOLS.test(core) || CHINESE_WORDS.test(core)) return false;
-    if (/[^\u3040-\u30ff\u4e00-\u9fff\u3000-\u303f！？～…\s0-9A-Za-z.!?'%\-]/.test(core)) return false;
-    if (/[A-Za-z]/.test(core.replace(/\b(AI|OK|PC|HUD|ms|G2)\b/g, ''))) return false;
-    if (/[:：]/.test(core) || /^\s*(なし|無し)[。.]?\s*$/.test(core)) return false;
-    const han = core.match(/[\u4e00-\u9fff]/g) ?? [];
-    if (JIS_KANJI.size > 1000 && han.some((c) => !JIS_KANJI.has(c))) return false;
-    const kana = (core.match(/[\u3040-\u30ff]/g) ?? []).length;
-    if (han.length >= 4 && kana / (kana + han.length) < 0.3) return false;
-    return kana + han.length > 0;
+    return isCleanPureJapanese(core);
   }
   if (/(?:^|\s)[A-Z][a-z][A-Z][a-z]/.test(text) || /(?:^|\s)-[a-z]+,/i.test(text)) return false;
   return !/[\u3040-\u30ff\u4e00-\u9fff]/.test(text);
@@ -297,7 +326,9 @@ export function parseCoachLine(
   if (numbered) {
     const idx = Number(numbered[1]) as 1 | 2 | 3;
     const text = numbered[2].trim();
-    if (!isCleanTargetText(text, config.targetLang)) return;
+    const allowJaRomaji =
+      config.mode === 'conversation' && config.targetLang === 'ja' && config.nativeLang !== 'ja';
+    if (!isCleanTargetText(text, config.targetLang, allowJaRomaji)) return;
     if (config.mode === 'bridge') {
       bridgeState.status = 'assist';
       bridgeState.suggestions.push(text);

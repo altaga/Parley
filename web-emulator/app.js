@@ -542,9 +542,13 @@ function computeOverlap(a, b) {
   const nb = normalizeSpeech(b);
   if (!na || !nb) return 0;
   if (na === nb) return 1;
-  if (CJK_RE.test(na) || CJK_RE.test(nb)) {
+  const hasCjkA = CJK_RE.test(na);
+  const hasCjkB = CJK_RE.test(nb);
+  if (hasCjkA || hasCjkB) {
+    const cjkOnly = hasCjkA && hasCjkB;
     const bigrams = (s) => {
-      const chars = Array.from(s.replace(/\s+/g, ''));
+      const src = s.replace(/\s+/g, '');
+      const chars = cjkOnly ? Array.from(src).filter((ch) => CJK_RE.test(ch)) : Array.from(src);
       if (chars.length <= 1) return new Set(chars);
       const out = new Set();
       for (let i = 0; i < chars.length - 1; i++) out.add(chars[i] + chars[i + 1]);

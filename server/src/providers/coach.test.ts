@@ -74,6 +74,9 @@ describe('coach streaming think-tag filter, language purity & MiniMax options', 
     assert.equal(isCleanTargetText('Привет!', 'en'), false);
     assert.equal(isCleanTargetText('MeFf -no, Mall?', 'es'), false);
     assert.equal(isCleanTargetText('WebSocket latency looks solid.', 'es'), true);
+    assert.equal(isCleanTargetText('Hontou ni kimochi ii desu ne! (本当に気持ちいいですね！)', 'ja', true), true);
+    assert.equal(isCleanTargetText('これは test です。', 'ja', true), false);
+    assert.equal(isCleanTargetText('Hontou ni kimochi ii desu ne! (那我们可以？)', 'ja', true), false);
   });
 
   it('fails closed when MINIMAX_API_KEY is missing', async () => {
@@ -216,5 +219,42 @@ describe('coach streaming think-tag filter, language purity & MiniMax options', 
       [1, '¡Perfecto, a las cinco!'],
       [2, '¿En qué lugar te parece?'],
     ]);
+  });
+
+  it('handles directional Japanese formatting in conversation mode (EN->JA pure kanji/kana vs JA->EN Romaji + Japanese)', () => {
+    const bridgeState1 = { status: 'unknown' as const, note: '', suggestions: [] };
+    const glossEnToJa: string[] = [];
+    const sugsEnToJa: string[] = [];
+    const cfgEnToJa = { ...DEFAULT_SESSION_CONFIG, mode: 'conversation' as const, targetLang: 'en' as const, nativeLang: 'ja' as const };
+    parseCoachLine('GLOSS: 今朝のデモはどうだったか聞いています。', cfgEnToJa, {
+      onGloss: (g) => glossEnToJa.push(g),
+      onSuggestion: (_i, t) => sugsEnToJa.push(t),
+      onConferenceDelta: () => undefined,
+      onBridgeAlert: () => undefined,
+    }, bridgeState1);
+    parseCoachLine('1: Really well, they loved the live latency.', cfgEnToJa, {
+      onGloss: (g) => glossEnToJa.push(g),
+      onSuggestion: (_i, t) => sugsEnToJa.push(t),
+      onConferenceDelta: () => undefined,
+      onBridgeAlert: () => undefined,
+    }, bridgeState1);
+    assert.deepEqual(glossEnToJa, ['今朝のデモはどうだったか聞いています。']);
+    assert.deepEqual(sugsEnToJa, ['Really well, they loved the live latency.']);
+
+    const bridgeState2 = { status: 'unknown' as const, note: '', suggestions: [] };
+    const glossJaToEn: string[] = [];
+    const sugsJaToEn: string[] = [];
+    const cfgJaToEn = { ...DEFAULT_SESSION_CONFIG, mode: 'conversation' as const, targetLang: 'ja' as const, nativeLang: 'en' as const };
+    const cb2 = {
+      onGloss: (g: string) => glossJaToEn.push(g),
+      onSuggestion: (_i: 1 | 2 | 3, t: string) => sugsJaToEn.push(t),
+      onConferenceDelta: () => undefined,
+      onBridgeAlert: () => undefined,
+    };
+    parseCoachLine('GLOSS: Saying they are happy to meet you today.', cfgJaToEn, cb2, bridgeState2);
+    parseCoachLine('1: Kochira koso, ureshii desu! (こちらこそ、嬉しいです！)', cfgJaToEn, cb2, bridgeState2);
+    parseCoachLine('2: 今日はよろしくお願いします。', cfgJaToEn, cb2, bridgeState2);
+    assert.deepEqual(glossJaToEn, ['Saying they are happy to meet you today.']);
+    assert.deepEqual(sugsJaToEn, ['Kochira koso, ureshii desu! (こちらこそ、嬉しいです！)']);
   });
 });

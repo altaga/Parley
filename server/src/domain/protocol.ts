@@ -222,19 +222,26 @@ export function buildSystemPrompt(config: SessionConfig): string {
   const targetName = LANG_NAMES[config.targetLang];
   const scenarioRule = SCENARIO_INSTRUCTIONS[config.scenario];
   const levelRule = LEVEL_INSTRUCTIONS[config.level];
-  const phoneticRule =
-    config.targetLang === 'ja'
+  const needJaRomaji =
+    config.mode === 'conversation' && config.targetLang === 'ja' && config.nativeLang !== 'ja';
+  const phoneticRule = needJaRomaji
+    ? 'For replies 1 and 2, ALWAYS write natural Hepburn romaji first followed by Japanese kanji/kana in parentheses, e.g. Sou desu ne, zehi! (そうですね、ぜひ！). No emoji, no kaomoji.'
+    : config.targetLang === 'ja'
       ? config.phoneticAid
         ? 'After each Japanese reply add its hiragana reading in parentheses, e.g. 買い物 (かいもの). Never use romaji.'
-        : 'Write Japanese replies in natural kana and kanji only. No romaji, no parentheses, no emoji, no kaomoji.'
-      : 'Keep output clean ASCII/Latin + standard accents; no emoji or markdown.';
+        : 'Write Japanese text in natural kana and kanji only. No romaji, no parentheses, no emoji, no kaomoji.'
+      : config.nativeLang === 'ja'
+        ? `Write Japanese HUD translation in natural kana and kanji only (no romaji). Keep ${targetName} replies clean ASCII/Latin + standard accents.`
+        : 'Keep output clean ASCII/Latin + standard accents; no emoji or markdown.';
 
-  const purityRule =
-    `LANGUAGE PURITY: write ${targetName} text only in ${targetName} and ${nativeName} text only in ${nativeName}. ` +
-    `Never output Chinese (simplified), Hindi, Cyrillic, Korean or stray English words unless the target language uses them. ` +
-    (config.targetLang === 'ja'
-      ? 'Japanese replies must use kana plus Japanese kanji forms (e.g. 買, 点, 気), never simplified Chinese characters.'
-      : '');
+  const purityRule = needJaRomaji
+    ? `LANGUAGE PURITY: write GLOSS strictly in ${nativeName}. Write replies 1 and 2 strictly as Hepburn romaji + Japanese kanji/kana in parentheses. ` +
+      'Never output simplified Chinese characters, Hindi, Cyrillic, or Korean.'
+    : `LANGUAGE PURITY: write ${targetName} text only in ${targetName} and ${nativeName} text only in ${nativeName}. ` +
+      `Never output Chinese (simplified), Hindi, Cyrillic, Korean or stray English words unless the target language uses them. ` +
+      (config.targetLang === 'ja' || config.nativeLang === 'ja'
+        ? 'Japanese text must use kana plus Japanese kanji forms (e.g. 買, 点, 気), never simplified Chinese characters or romaji.'
+        : '');
 
   const customNote = config.customContext ? `Event context: "${config.customContext}".` : '';
 
@@ -283,14 +290,18 @@ export function buildSystemPrompt(config: SessionConfig): string {
     ].join('\n');
   }
 
+  const replyConstraint = needJaRomaji
+    ? 'short natural phrase formatted strictly as "Romaji (日本語)", max 58 chars total'
+    : '4-9 words, max 42 chars Latin / 18 chars Japanese';
+
   return [
     `You are Parley, a real-time heads-up communication copilot for someone speaking fluent, natural, well-structured ${targetName}.`,
     `Glasses HUD output language for what they said: ${nativeName}. Scenario: ${scenarioRule} ${customNote}`,
     `Write every reply like an articulate native ${targetName} speaker—natural, idiomatic, concise, well-structured, and never dumbed down.`,
     `Output EXACTLY 3 plain lines, zero markdown, zero quotes, sized for a 576x288 glasses display:`,
     `GLOSS: <complete, faithful, natural translation of EVERYTHING they just said into ${nativeName} on one single line—include every detail, time, name and question, never summarize or omit anything>`,
-    `1: <natural, well-structured native reaction or direct reply in ${targetName}, 4-9 words, max 42 chars Latin / 18 chars Japanese, never invent personal facts>`,
-    `2: <natural, well-structured follow-up question in ${targetName} advancing the chat without repeating their question, 4-9 words, max 42 chars Latin / 18 chars Japanese>`,
+    `1: <natural, well-structured native reaction or direct reply in ${targetName}, ${replyConstraint}, never invent personal facts>`,
+    `2: <natural, well-structured follow-up question in ${targetName} advancing the chat without repeating their question, ${replyConstraint}>`,
     phoneticRule,
     purityRule,
   ].join('\n');
@@ -300,13 +311,26 @@ export function buildSystemPrompt(config: SessionConfig): string {
 export function buildFewShot(config: SessionConfig): Array<{ role: 'user' | 'assistant'; content: string }> {
   if (config.mode !== 'conversation') return [];
   if (config.targetLang === 'ja') {
+    if (config.nativeLang !== 'ja') {
+      return [
+        { role: 'user', content: '今日はいい天気ですね。' },
+        {
+          role: 'assistant',
+          content: [
+            `GLOSS: ${config.nativeLang === 'es' ? 'Dice que hoy hace muy buen clima.' : 'Saying the weather is really nice today.'}`,
+            '1: Hontou ni kimochi ii desu ne! (本当に気持ちいいですね！)',
+            '2: Shuumatsu wa nani ka yotei arimasu ka? (週末は何か予定ありますか？)',
+          ].join('\n'),
+        },
+      ];
+    }
     const reading = config.phoneticAid;
     return [
       { role: 'user', content: '今日はいい天気ですね。' },
       {
         role: 'assistant',
         content: [
-          `GLOSS: ${config.nativeLang === 'en' ? 'Talking about the nice weather' : 'Habla del buen clima'}`,
+          'GLOSS: 今日はいい天気ですねと話しています。',
           reading ? '1: 本当に気持ちいいですね。(ほんとうにきもちいいですね。)' : '1: 本当に気持ちいいですね。',
           reading ? '2: 週末は何か予定ありますか？(しゅうまつはなにかよていありますか？)' : '2: 週末は何か予定ありますか？',
         ].join('\n'),
@@ -319,7 +343,13 @@ export function buildFewShot(config: SessionConfig): Array<{ role: 'user' | 'ass
       {
         role: 'assistant',
         content: [
-          `GLOSS: ${config.nativeLang === 'es' ? 'Pregunta cómo te fue en la demo de hoy' : 'Asking how the morning product demo went'}`,
+          `GLOSS: ${
+            config.nativeLang === 'ja'
+              ? '今朝の製品デモはどうだったか聞いています。'
+              : config.nativeLang === 'es'
+                ? 'Pregunta cómo te fue en la demo de hoy en la mañana.'
+                : 'Asking how the morning product demo went.'
+          }`,
           '1: Really well, they loved the live latency.',
           '2: Which part caught their attention most?',
         ].join('\n'),
@@ -332,7 +362,13 @@ export function buildFewShot(config: SessionConfig): Array<{ role: 'user' | 'ass
       {
         role: 'assistant',
         content: [
-          `GLOSS: ${config.nativeLang === 'es' ? 'Pregunta qué plan prefieres después' : 'Asking what you prefer to do after the meeting'}`,
+          `GLOSS: ${
+            config.nativeLang === 'ja'
+              ? '会議の後に今日何をしたいか聞いています。'
+              : config.nativeLang === 'es'
+                ? 'Pregunta qué plan prefieres después de la reunión.'
+                : 'Asking what you prefer to do today after the meeting.'
+          }`,
           '1: Me gustaría cenar tranquilo por el centro.',
           '2: ¿Conoces algún buen lugar cerca?',
         ].join('\n'),

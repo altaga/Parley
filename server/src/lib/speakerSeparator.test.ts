@@ -92,3 +92,12 @@ test('extractDominantSpeaker returns majority speaker across Deepgram word token
   );
   assert.equal(extractDominantSpeaker([{ speaker: 2 }, { speaker: 2 }, { speaker: 0 }]), 2);
 });
+
+test('SpeakerSeparator matches spoken Japanese against Romaji (日本語) suggestions', () => {
+  const sep = new SpeakerSeparator();
+  const t0 = 400_000;
+  sep.recordShownSuggestions(['Hontou ni kimochi ii desu ne! (本当に気持ちいいですね！)'], t0);
+  const res = sep.classify('本当に気持ちいいですね', { speakerId: 1, peakRms: 0.08 }, t0 + 2_000);
+  assert.equal(res.speaker, 'self');
+  assert.equal(res.reason, 'echo');
+});
