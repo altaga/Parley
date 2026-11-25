@@ -106,17 +106,15 @@
                 <option value="fr">French (FR)</option>
               </select>
             </label>
-            <select id="quick-level" aria-label="CEFR level" hidden>
-              <option value="0">A2 · Basic</option>
-              <option value="1" selected>B1 · Intermediate</option>
-              <option value="2">B2 · Upper-Int</option>
-              <option value="3">C1 · Advanced</option>
-            </select>
           </div>
         </div>
 
         <div id="prompter-bar" class="prompter-bar" aria-label="Teleprompter speed and text size" hidden>
-          <button type="button" id="prompter-play" class="primary" aria-pressed="false">▶ Auto-scroll</button>
+          <div class="prompter-actions">
+            <button type="button" id="prompter-play" class="primary" aria-pressed="false">▶ Play</button>
+            <button type="button" id="prompter-reset" title="Restart from line 1">↺ Restart</button>
+            <button type="button" id="prompter-edit" title="Edit prompter script">✎ Script</button>
+          </div>
           <div class="prompter-groups">
             <div class="prompter-seg" role="group" aria-label="Teleprompter speed">
               <button type="button" data-speed="0" aria-pressed="false">Slow</button>
@@ -131,7 +129,7 @@
           </div>
         </div>
 
-        <div class="micbar">
+        <div id="micbar" class="micbar">
           <div class="mic-controls">
             <button type="button" id="mic" class="primary" aria-pressed="false">🎙 Glasses mic: off</button>
             <button
@@ -140,6 +138,7 @@
               aria-pressed="false"
               title="Toggle who is speaking when using one browser microphone"
             >Mic: Partner</button>
+            <button type="button" id="rescue-now" hidden>Rescue now</button>
           </div>
           <dl id="metrics" class="metrics" aria-label="Last turn latency">
             <div><dt>First token</dt><dd id="m-first">—</dd></div>
@@ -200,8 +199,8 @@
 
         <details class="panel" id="script-panel">
           <summary>Script for Teleprompter mode</summary>
-          <label>One line per bullet cue
-            <textarea id="cues" rows="4" maxlength="800"></textarea>
+          <label>Paste a full script or one line per cue
+            <textarea id="cues" rows="5" maxlength="4000"></textarea>
           </label>
         </details>
 

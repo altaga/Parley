@@ -223,7 +223,9 @@ export function buildSystemPrompt(config: SessionConfig): string {
   const scenarioRule = SCENARIO_INSTRUCTIONS[config.scenario];
   const levelRule = LEVEL_INSTRUCTIONS[config.level];
   const needJaRomaji =
-    config.mode === 'conversation' && config.targetLang === 'ja' && config.nativeLang !== 'ja';
+    (config.mode === 'conversation' || config.mode === 'bridge') &&
+    config.targetLang === 'ja' &&
+    config.nativeLang !== 'ja';
   const phoneticRule = needJaRomaji
     ? 'For replies 1 and 2, ALWAYS write natural Hepburn romaji first followed by Japanese kanji/kana in parentheses, e.g. Sou desu ne, zehi! (そうですね、ぜひ！). No emoji, no kaomoji.'
     : config.targetLang === 'ja'
@@ -276,15 +278,18 @@ export function buildSystemPrompt(config: SessionConfig): string {
   }
 
   if (config.mode === 'bridge') {
+    const replySpec = needJaRomaji
+      ? 'formatted strictly as "Romaji (日本語)", max 58 chars total'
+      : 'max 54 chars';
     return [
-      `You are a minimal rescue assistant for someone who mostly understands ${targetName} (${config.level}) and wants zero screen clutter unless needed.`,
-      `If the utterance is simple/clear and no rescue was requested, output ONLY:`,
+      `You are a minimal rescue assistant for someone fluent in ${targetName} who wants zero screen clutter unless an idiom, slang, figurative expression, or dense technical phrase appears.`,
+      `If the utterance is ordinary everyday speech AND did NOT say "Explicit rescue requested", output ONLY:`,
       `STATUS: clear`,
-      `Otherwise (idiom, fast jargon, complex nuance, or explicit rescue): output EXACTLY:`,
+      `Otherwise (idiom, slang, figurative expression, fast jargon, complex nuance, OR explicit rescue was requested): output EXACTLY:`,
       `STATUS: assist`,
-      `NOTE: <brief idiom/nuance note in ${nativeName}, max 55 chars>`,
-      `1: <natural reply in ${targetName}, max 54 chars>`,
-      `2: <clarifying/continuation reply in ${targetName}, max 54 chars>`,
+      `NOTE: <clear explanation of the idiom, nuance, or meaning in ${nativeName} on one single line>`,
+      `1: <natural, well-structured rescue reply in ${targetName}, ${replySpec}>`,
+      `2: <natural clarifying or follow-up reply in ${targetName}, ${replySpec}>`,
       phoneticRule,
       purityRule,
     ].join('\n');
@@ -307,8 +312,26 @@ export function buildSystemPrompt(config: SessionConfig): string {
   ].join('\n');
 }
 
-/** One-turn few-shot example anchoring MiniMax-M3 in clean conversation format. */
+/** One-turn few-shot example anchoring MiniMax-M3 in clean conversation & rescue formats. */
 export function buildFewShot(config: SessionConfig): Array<{ role: 'user' | 'assistant'; content: string }> {
+  if (config.mode === 'bridge' && config.targetLang === 'ja' && config.nativeLang !== 'ja') {
+    return [
+      { role: 'user', content: 'その件については、いったん持ち帰って検討させてください。' },
+      {
+        role: 'assistant',
+        content: [
+          'STATUS: assist',
+          `NOTE: ${
+            config.nativeLang === 'es'
+              ? 'Expresión cortés para posponer: "déjame revisarlo con mi equipo".'
+              : 'Polite indirect deferral: "let us take this back to review internally."'
+          }`,
+          '1: Shouchi shimashita, omachi shite imasu. (承知しました、お待ちしています。)',
+          '2: Itsu goro ohenji itadakemasu ka? (いつ頃お返事いただけますか？)',
+        ].join('\n'),
+      },
+    ];
+  }
   if (config.mode !== 'conversation') return [];
   if (config.targetLang === 'ja') {
     if (config.nativeLang !== 'ja') {

@@ -27,10 +27,12 @@ const LEVELS = ['A2', 'B1', 'B2', 'C1'];
 const LANG_CODES = ['en', 'es', 'ja', 'de', 'fr'];
 
 const DEFAULT_CUES = [
-  'Problem: phones break eye contact',
-  'Parley shows quiet cues on the G2 HUD',
-  'Telegram syncs script cues & captures takeaways',
-  'Open Q&A',
+  'Phones break eye contact in the moments that matter most.',
+  'Parley puts a calm, real-time copilot right inside Even G2.',
+  'Live Chat translates what they say and gives two crisp replies.',
+  'Conference turns the full waveguide into an ordered translation stream.',
+  'Telegram syncs talking points before you walk in and sends structured briefings after.',
+  'Open Q&A — thank you all.',
 ];
 
 const LIVE_PROMPTS = {
@@ -69,15 +71,15 @@ const GESTURE_LABELS = {
 };
 
 const PROMPTER_SPEEDS = [
-  { label: 'Slow', ms: 5000 },
-  { label: 'Normal', ms: 3200 },
-  { label: 'Fast', ms: 1800 },
+  { label: 'Slow', ms: 2600 },
+  { label: 'Normal', ms: 1800 },
+  { label: 'Fast', ms: 1150 },
 ];
 
 const PROMPTER_FONTS = [
-  { id: 'sm', label: 'S' },
-  { id: 'md', label: 'M' },
-  { id: 'lg', label: 'L' },
+  { id: 'sm', label: 'S', cols: 44, rows: 10 },
+  { id: 'md', label: 'M', cols: 36, rows: 8 },
+  { id: 'lg', label: 'L', cols: 28, rows: 6 },
 ];
 
 const state = {
@@ -141,7 +143,7 @@ const cfg = () => ({
   mode: MODES.some((m) => m.id === state.screen) ? state.screen : 'conversation',
   scenario: state.customContext ? 'custom' : SCENARIOS[state.scenarioIdx][0],
   customContext: state.customContext,
-  level: state.screen === 'bridge' ? LEVELS[state.levelIdx] : 'C1',
+  level: 'C1',
   nativeLang: state.outputLang,
   targetLang: state.inputLang,
   presenterCues: state.cues,
@@ -226,17 +228,13 @@ function syncControls() {
       bezelMode.textContent = `CONFERENCE · LIVE${state.lastLatency ? ` · ${state.lastLatency}` : ''}${state.busy ? ' …' : ''}`;
     } else if (state.screen === 'presenter') {
       const sp = PROMPTER_SPEEDS[state.prompterSpeedIdx]?.label.toUpperCase() || 'NORMAL';
-      bezelMode.textContent = `TELEPROMPTER · ${state.cueIdx + 1}/${state.cues.length} · ${sp} · ${state.prompterPlaying ? 'PLAY' : 'PAUSE'}`;
+      const totalLines = Math.max(1, getPrompterLines().length);
+      bezelMode.textContent = `TELEPROMPTER · ${Math.min(state.cueIdx + 1, totalLines)}/${totalLines} · ${sp} · ${state.prompterPlaying ? 'PLAY' : 'PAUSE'}`;
     } else {
       bezelMode.textContent = state.screen === 'hub' ? 'HOME' : activeMode?.short || state.screen.toUpperCase();
     }
   }
-  if (bezelPair) {
-    bezelPair.textContent =
-      state.screen === 'bridge'
-        ? `${pairTag()} · ${LEVELS[state.levelIdx]} · ${scenarioShort()}`
-        : `${pairTag()} · ${scenarioShort()}`;
-  }
+  if (bezelPair) bezelPair.textContent = `${pairTag()} · ${scenarioShort()}`;
 
   document.querySelectorAll('.mode-pills [data-mode]').forEach((btn) => {
     btn.setAttribute('aria-pressed', btn.dataset.mode === state.screen ? 'true' : 'false');
@@ -244,16 +242,15 @@ function syncControls() {
   const qs = $('quick-selects');
   const li = $('lang-input');
   const lo = $('lang-output');
-  const ql = $('quick-level');
   const mr = $('mic-role');
+  const rn = $('rescue-now');
+  const mb = $('micbar');
   if (qs) qs.hidden = state.screen === 'presenter';
   if (li) li.value = state.inputLang;
   if (lo) lo.value = state.outputLang;
-  if (ql) {
-    ql.value = String(state.levelIdx);
-    ql.hidden = state.screen !== 'bridge';
-  }
   if (mr) mr.hidden = state.screen !== 'conversation';
+  if (rn) rn.hidden = state.screen !== 'bridge';
+  if (mb) mb.hidden = state.screen === 'presenter';
 
   const hud = $('hud');
   const pb = $('prompter-bar');
@@ -269,7 +266,7 @@ function syncControls() {
   }
   const playBtn = $('prompter-play');
   if (playBtn) {
-    playBtn.textContent = state.prompterPlaying ? '❚❚ Pause' : '▶ Auto-scroll';
+    playBtn.textContent = state.prompterPlaying ? '❚❚ Pause' : '▶ Play';
     playBtn.setAttribute('aria-pressed', state.prompterPlaying ? 'true' : 'false');
   }
   document.querySelectorAll('[data-speed]').forEach((btn) => {
@@ -399,22 +396,50 @@ function render() {
     }
   } else if (state.screen === 'presenter') {
     const canvas = el('prompter-canvas');
-    const cues = state.cues.slice(state.cueIdx).map((cue, idx) => line(cue, idx === 0 ? 'hot prompter-cue' : 'dim prompter-cue'));
-    if (cues.length === 0) cues.push(line('(end of script)', 'dim prompter-cue'));
-    canvas.append(...cues);
+    const font = PROMPTER_FONTS[state.prompterFontIdx] || PROMPTER_FONTS[1];
+    const allLines = getPrompterLines();
+    if (state.cueIdx >= allLines.length) state.cueIdx = Math.max(0, allLines.length - 1);
+    const maxVisible = font.rows - (state.toast ? 1 : 0);
+    const slice = allLines.slice(state.cueIdx, state.cueIdx + maxVisible);
+    const rows = slice.map((text, idx) => line(text, idx === 0 ? 'hot prompter-cue' : 'dim prompter-cue'));
+    if (rows.length === 0) rows.push(line('(end of script)', 'dim prompter-cue'));
+    canvas.append(...rows);
     nodes.push(canvas);
     if (state.toast) nodes.push(el('hfoot', state.toast));
   } else if (state.screen === 'bridge') {
-    nodes.push(el('hline', `PARLEY · RESCUE · ${LEVELS[state.levelIdx]} | ${micBadge()}${busy}`));
-    const rows = [];
-    if (state.bridge === null) rows.push(line('Quiet standby — zero screen clutter.', 'dim'), line('HUD wakes on idioms or Tap for rescue.', 'dim'));
-    else if (state.bridge === 'clear') rows.push(line('· clear ·', 'dim'));
-    else {
-      if (state.bridge.note) rows.push(line(state.bridge.note, 'dim'));
-      state.bridge.suggestions.forEach((s, i) => rows.push(line(`${i + 1}. ${s}`, 'hot')));
+    nodes.push(el('hline', `PARLEY · RESCUE | ${micBadge()}${lat}${busy}`));
+    if (state.bridge === null) {
+      nodes.push(
+        box([
+          line('Quiet standby — zero screen clutter.', 'dim'),
+          line('Wakes on idioms or tap Rescue now.', 'dim'),
+        ]),
+      );
+    } else if (state.bridge === 'clear') {
+      nodes.push(
+        box([
+          line('· clear ·', 'dim'),
+          ...(state.heard ? [line(state.heard, 'dim one')] : []),
+        ]),
+      );
+    } else {
+      const noteBox = box(
+        [line(state.bridge.note || 'Idiom or nuance detected', 'hot conv-heard')],
+        false,
+      );
+      noteBox.classList.add('conv-heard-box');
+      nodes.push(noteBox);
+      const sugs = (state.bridge.suggestions || []).slice(0, 2);
+      if (sugs.length) {
+        nodes.push(
+          box(
+            sugs.map((s, i) => line(`${i + 1}. ${s}`, 'hot')),
+            true,
+          ),
+        );
+      }
     }
-    nodes.push(box(rows));
-    nodes.push(el('hfoot', state.toast || 'Tap rescue · Up Send TG · Down clear · 2x-tap Home'));
+    nodes.push(el('hfoot', state.toast || 'Tap Rescue now · Up TG · Down clear · 2x Home'));
   }
   hud.replaceChildren(...nodes);
   syncControls();
@@ -988,6 +1013,16 @@ async function sendBriefing() {
   render();
 }
 
+function getPrompterLines() {
+  const font = PROMPTER_FONTS[state.prompterFontIdx] || PROMPTER_FONTS[1];
+  const lines = [];
+  for (const cue of state.cues) {
+    const wrapped = wrapHudLines(cue, font.cols);
+    lines.push(...wrapped);
+  }
+  return lines;
+}
+
 function stopPrompter() {
   if (prompterTimer) {
     clearInterval(prompterTimer);
@@ -1000,12 +1035,13 @@ function startPrompterInterval() {
   if (prompterTimer) clearInterval(prompterTimer);
   const speed = PROMPTER_SPEEDS[state.prompterSpeedIdx] || PROMPTER_SPEEDS[1];
   prompterTimer = setInterval(() => {
+    const total = getPrompterLines().length;
     if (state.screen !== 'presenter' || !state.prompterPlaying) {
       stopPrompter();
       render();
       return;
     }
-    if (state.cueIdx + 1 >= state.cues.length) {
+    if (state.cueIdx + 1 >= total) {
       stopPrompter();
       toast('End of script');
       render();
@@ -1018,14 +1054,22 @@ function startPrompterInterval() {
 
 function togglePrompter() {
   if (state.screen !== 'presenter') return;
+  const total = getPrompterLines().length;
   if (state.prompterPlaying) {
     stopPrompter();
   } else {
-    if (state.cueIdx >= state.cues.length - 1) state.cueIdx = 0;
+    if (state.cueIdx >= total - 1) state.cueIdx = 0;
     state.prompterPlaying = true;
     startPrompterInterval();
   }
   render();
+}
+
+function triggerRescueNow() {
+  const seed =
+    state.lastUtterance ||
+    'I need a polite, natural phrase to clarify or keep the conversation going.';
+  void runTurn(`Explicit rescue requested by wearer: ${seed}`, { record: false });
 }
 
 function resetScreenState() {
@@ -1077,6 +1121,10 @@ function openMode(modeId) {
   resetScreenState();
   tour.mode = true;
   logLine('you', `Opened ${mode.label}`);
+  if (wasMicOn && mode.id === 'presenter') {
+    stopMic();
+    return;
+  }
   if (wasMicOn && (prevScreen === 'conference') !== (mode.id === 'conference')) {
     stopMic();
     void startMic();
@@ -1155,19 +1203,22 @@ function gesture(kind) {
       state.confOffset = Math.max(0, Math.min(maxOffset, state.confOffset + dir));
     }
   } else if (s === 'presenter') {
+    const total = Math.max(1, getPrompterLines().length);
     if (kind === 'up') {
       stopPrompter();
-      state.cueIdx = (state.cueIdx - 1 + state.cues.length) % state.cues.length;
+      state.cueIdx = (state.cueIdx - 1 + total) % total;
     } else if (kind === 'down') {
       stopPrompter();
-      state.cueIdx = (state.cueIdx + 1) % state.cues.length;
+      state.cueIdx = (state.cueIdx + 1) % total;
     } else if (kind === 'click') {
       togglePrompter();
       return;
     }
   } else if (s === 'bridge') {
-    if (kind === 'click') void runTurn(state.lastUtterance || 'I need a natural phrase to keep the conversation going.', { record: false });
-    else if (kind === 'up') {
+    if (kind === 'click') {
+      triggerRescueNow();
+      return;
+    } else if (kind === 'up') {
       void sendTelegram();
       return;
     } else state.bridge = null;
@@ -1645,7 +1696,7 @@ $('gate-form').addEventListener('submit', async (e) => {
 
 $('cues').value = DEFAULT_CUES.join('\n');
 $('cues').addEventListener('change', () => {
-  const cues = $('cues').value.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 12);
+  const cues = $('cues').value.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 60);
   state.cues = cues.length ? cues : [...DEFAULT_CUES];
   state.cueIdx = 0;
   render();
@@ -1737,14 +1788,25 @@ document.querySelectorAll('.mobile-tabs [data-tab]').forEach((btn) =>
     syncMobileTabs();
   }),
 );
-$('quick-level')?.addEventListener('change', (e) => {
-  const idx = Number(e.target.value);
-  if (Number.isInteger(idx) && idx >= 0 && idx < LEVELS.length) {
-    state.levelIdx = idx;
-    render();
+$('rescue-now')?.addEventListener('click', () => triggerRescueNow());
+$('prompter-play')?.addEventListener('click', () => togglePrompter());
+$('prompter-reset')?.addEventListener('click', () => {
+  stopPrompter();
+  state.cueIdx = 0;
+  toast('Restarted script');
+  render();
+});
+$('prompter-edit')?.addEventListener('click', () => {
+  if (window.matchMedia('(max-width: 760px)').matches) {
+    mobileTab = mobileTab === 'script-panel' ? null : 'script-panel';
+    syncMobileTabs();
+    if (mobileTab === 'script-panel') $('cues')?.focus();
+  } else {
+    const panel = $('script-panel');
+    if (panel) panel.open = true;
+    $('cues')?.focus();
   }
 });
-$('prompter-play')?.addEventListener('click', () => togglePrompter());
 document.querySelectorAll('[data-speed]').forEach((b) =>
   b.addEventListener('click', () => {
     const idx = Number(b.dataset.speed);
