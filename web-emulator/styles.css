@@ -595,6 +595,14 @@ button.primary {
   opacity: 0.45;
 }
 
+.hud .rescue-tag {
+  color: var(--hud-dim);
+  font-size: 2.85cqw;
+  line-height: 3.4cqw;
+  letter-spacing: 0.04em;
+  margin-block-end: 0.35cqw;
+}
+
 .hud .row-l.hot {
   color: var(--hud-hot);
 }
@@ -788,6 +796,33 @@ button.primary {
 }
 
 .prompter-seg button[aria-pressed='true'] {
+  background: var(--accent-wash);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.rescue-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding-block: 8px;
+  padding-inline: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-mid);
+  margin-block-end: 10px;
+}
+
+.rescue-bar button {
+  min-block-size: 44px;
+  padding-inline: 8px;
+  font-size: 12.5px;
+  font-weight: 550;
+  border-radius: var(--radius-inner);
+  background: var(--surface-2);
+}
+
+.rescue-bar button[aria-pressed='true'] {
   background: var(--accent-wash);
   color: var(--accent);
   border-color: var(--accent);
@@ -1178,6 +1213,13 @@ button.primary {
   .prompter-groups {
     inline-size: 100%;
     justify-content: space-between;
+  }
+
+  .rescue-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-block: 6px;
+    padding-inline: 8px;
+    margin-block-end: 8px;
   }
 
   .micbar {
