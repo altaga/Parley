@@ -489,7 +489,11 @@ export class MiniMaxCoachProvider implements CoachProvider {
         stream: true,
         temperature: 0.2,
         max_tokens:
-          sessionConfig.mode === 'conference' ? Math.max(opts.streamMaxTokens, 420) : opts.streamMaxTokens,
+          sessionConfig.mode === 'conference'
+            ? Math.max(opts.streamMaxTokens, 420)
+            : sessionConfig.mode === 'conversation'
+              ? Math.max(opts.streamMaxTokens, 320)
+              : opts.streamMaxTokens,
         system: buildSystemPrompt(sessionConfig),
         messages,
         ...opts.anthropicReasoning,

@@ -553,6 +553,16 @@ button.primary {
   overflow: visible;
 }
 
+.hud .row-l.conv-heard {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.hud .box.conv-heard-box {
+  overflow-y: auto;
+}
+
 .hud[data-layout='prompter'] {
   padding-block: 1.0cqw;
   padding-inline: 1.3cqw;

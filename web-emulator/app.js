@@ -330,21 +330,34 @@ function render() {
     nodes.push(el('hfoot', state.toast || 'Up/Down move · Tap open/cycle/sync'));
   } else if (state.screen === 'conversation') {
     nodes.push(el('hline', `PARLEY · LIVE CHAT | ${micBadge()}${lat}${busy}`));
-    nodes.push(
-      box(
-        [line(state.gloss || (heard ? `Other: ${heard}` : 'Concept of what they say appears here…'), state.gloss ? 'hot' : 'dim')],
-        true,
-      ),
-    );
+    let heardText = 'What they say appears here in full…';
+    let heardCls = 'dim conv-heard';
+    if (state.interim) {
+      heardText = state.interim;
+      heardCls = 'dim conv-heard';
+    } else if (state.inputLang === state.outputLang && state.heard) {
+      heardText = state.heard;
+      heardCls = 'hot conv-heard';
+    } else if (state.gloss) {
+      heardText = state.gloss;
+      heardCls = 'hot conv-heard';
+    } else if (state.heard) {
+      heardText = state.heard;
+      heardCls = 'dim conv-heard';
+    }
+    const heardBox = box([line(heardText, heardCls)], false);
+    heardBox.classList.add('conv-heard-box');
+    nodes.push(heardBox);
     const replies = state.sugs.slice(0, 2);
     const hasReplies = replies.some(Boolean);
     const placeholders = [
-      'Basic reply idea to keep chatting…',
-      'Simple follow-up in their language',
+      'Natural reply idea to keep chatting…',
+      'Well-structured follow-up in their language',
     ];
     nodes.push(
       box(
         replies.map((s, i) => line(`${i + 1}. ${s || placeholders[i]}`, hasReplies && s ? 'hot' : 'dim')),
+        true,
       ),
     );
     nodes.push(el('hfoot', state.toast || 'Tap refresh · Up TG · Down clear · 2x Home'));
