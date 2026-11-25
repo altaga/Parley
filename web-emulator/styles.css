@@ -583,6 +583,16 @@ button.primary {
   -webkit-line-clamp: unset;
   overflow: visible;
   margin-block-end: 0.2cqw;
+  border-inline-start: 2px solid transparent;
+  padding-inline-start: 0.9cqw;
+}
+
+.hud[data-layout='prompter'] .prompter-cue.hot {
+  border-inline-start-color: var(--hud-hot);
+}
+
+.hud[data-layout='prompter'] .prompter-past {
+  opacity: 0.45;
 }
 
 .hud .row-l.hot {
