@@ -188,12 +188,18 @@ function isCleanPureJapanese(core: string): boolean {
   return kana + han.length > 0;
 }
 
+const ROMAJI_ENGLISH_LEAK =
+  /\b(came|come|went|going|here|there|happy|meet|today|tomorrow|please|thanks|sorry|from|what|where|when|why|how|this|that|with|have|has|had|are|was|were|will|would|could|should|just|like|good|very|much|more|time|work)\b/i;
+
 function isCleanRomaji(segment: string): boolean {
   const s = segment.trim();
   return (
     /^[A-Za-z0-9\s.,!?'"’\-āīūēōĀĪŪĒŌ]+$/.test(s) &&
     /[A-Za-z]{2,}/.test(s) &&
-    !/(?:^|\s)[A-Z][a-z][A-Z][a-z]/.test(s)
+    !/(?:^|\s)[A-Z][a-z][A-Z][a-z]/.test(s) &&
+    !/\b[a-z]-[a-z]{2,}\b/i.test(s) &&
+    !/\bc(?!h)|[qvx]/i.test(s) &&
+    !ROMAJI_ENGLISH_LEAK.test(s)
   );
 }
 
