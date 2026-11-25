@@ -81,7 +81,7 @@
           <div class="mode-pills" role="group" aria-label="Active G2 mode">
             <button type="button" data-mode="conversation" aria-pressed="true">Live Chat</button>
             <button type="button" data-mode="conference" aria-pressed="false">Conference</button>
-            <button type="button" data-mode="presenter" aria-pressed="false">Teleprompter</button>
+            <button type="button" data-mode="presenter" aria-pressed="false" aria-label="Teleprompter mode">Prompter</button>
             <button type="button" data-mode="bridge" aria-pressed="false">Rescue</button>
           </div>
           <div id="quick-selects" class="quick-selects">
@@ -95,6 +95,7 @@
                 <option value="fr">French (FR)</option>
               </select>
             </label>
+            <button type="button" id="lang-swap" class="lang-swap" aria-label="Swap input and output languages" title="Swap Input and Output">⇄</button>
             <label id="lang-output-wrap" class="lang-field">
               <span>Output</span>
               <select id="lang-output" aria-label="Output glasses language">
@@ -149,6 +150,13 @@
       </div>
 
       <div class="side-col">
+        <div class="mobile-tabs" role="tablist" aria-label="Companion tools">
+          <button type="button" role="tab" data-tab="test-inputs" aria-selected="false" aria-controls="test-inputs">Try</button>
+          <button type="button" role="tab" data-tab="tg-panel" aria-selected="false" aria-controls="tg-panel">Telegram</button>
+          <button type="button" role="tab" data-tab="script-panel" aria-selected="false" aria-controls="script-panel">Script</button>
+          <button type="button" role="tab" data-tab="log-panel" aria-selected="false" aria-controls="log-panel">Log</button>
+        </div>
+
         <details class="panel" id="test-inputs" open>
           <summary>Partner speech inputs</summary>
           <form id="say-form" class="row">
@@ -166,7 +174,7 @@
           </label>
         </details>
 
-        <details class="panel" open>
+        <details class="panel" id="tg-panel" open>
           <summary>Telegram Sync (Read &amp; Write)</summary>
           <div class="tg-status-row">
             <span id="tg-dot" class="status-dot" data-tone="muted" aria-hidden="true"></span>
@@ -190,14 +198,14 @@
           </ol>
         </details>
 
-        <details class="panel">
+        <details class="panel" id="script-panel">
           <summary>Script for Teleprompter mode</summary>
           <label>One line per bullet cue
             <textarea id="cues" rows="4" maxlength="800"></textarea>
           </label>
         </details>
 
-        <details class="panel">
+        <details class="panel" id="log-panel">
           <summary>Activity Log</summary>
           <ol id="log" class="log" aria-live="off"></ol>
         </details>

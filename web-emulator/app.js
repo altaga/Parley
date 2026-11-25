@@ -1698,6 +1698,45 @@ $('lang-output')?.addEventListener('change', (e) => {
     render();
   }
 });
+$('lang-swap')?.addEventListener('click', () => {
+  const prevIn = state.inputLang;
+  state.inputLang = state.outputLang;
+  state.outputLang = prevIn;
+  if (micOn()) {
+    stopMic();
+    startMic();
+  }
+  toast(`Swapped: ${pairTag()}`);
+  render();
+});
+
+const MOBILE_TAB_IDS = ['test-inputs', 'tg-panel', 'script-panel', 'log-panel'];
+let mobileTab = null;
+
+function syncMobileTabs() {
+  document.querySelectorAll('.mobile-tabs [data-tab]').forEach((btn) => {
+    const active = btn.dataset.tab === mobileTab;
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  for (const id of MOBILE_TAB_IDS) {
+    const panel = $(id);
+    if (!panel) continue;
+    if (id === mobileTab) {
+      panel.dataset.mobileOpen = 'true';
+      panel.open = true;
+    } else {
+      delete panel.dataset.mobileOpen;
+    }
+  }
+}
+
+document.querySelectorAll('.mobile-tabs [data-tab]').forEach((btn) =>
+  btn.addEventListener('click', () => {
+    const id = btn.dataset.tab;
+    mobileTab = mobileTab === id ? null : id;
+    syncMobileTabs();
+  }),
+);
 $('quick-level')?.addEventListener('change', (e) => {
   const idx = Number(e.target.value);
   if (Number.isInteger(idx) && idx >= 0 && idx < LEVELS.length) {
@@ -1740,5 +1779,6 @@ document.addEventListener('keydown', (e) => {
 });
 
 syncMicRoleButton();
+syncMobileTabs();
 render();
 void checkSession();
