@@ -36,6 +36,8 @@ export interface ConversationTurn {
 
 export interface ExtractedContact {
   name: string;
+  role?: string;
+  company?: string;
   roleOrCompany?: string;
   contact?: string;
 }
@@ -44,6 +46,7 @@ export interface SessionBriefing {
   title: string;
   summary: string[];
   contacts: ExtractedContact[];
+  highlights?: string[];
   actionItems: string[];
   keyTerms: string[];
   followUpDraft?: string;
@@ -51,6 +54,7 @@ export interface SessionBriefing {
 
 export interface TelegramCardPayload {
   kind: 'phrase' | 'takeaways' | 'bridge' | 'session_note' | 'briefing';
+  mode?: AppMode;
   phrase?: string;
   gloss?: string;
   bullets?: string[];

@@ -108,11 +108,12 @@ describe('coach streaming think-tag filter, language purity & MiniMax options', 
     const raw = `<think>extracting contacts</think>\n\`\`\`json
 {
   "title": "Edge AI Hardware Talk",
-  "summary": ["Bullet 1", "Bullet 2", "Bullet 3", "Bullet 4", "Overflow 5"],
+  "summary": ["Bullet 1", "Bullet 2", "Bullet 3", "Bullet 4", "Bullet 5", "Overflow 6"],
   "contacts": [
-    {"name": "Kenji Sato", "roleOrCompany": "Staff Eng @ EdgeLabs", "contact": "kenji@edgelabs.dev"},
+    {"name": "Kenji Sato", "role": "Staff Eng", "company": "EdgeLabs", "contact": "kenji@edgelabs.dev"},
     {"name": "", "roleOrCompany": "ignored"}
   ],
+  "highlights": ["180ms BLE latency", "Launch Q2 2026"],
   "actionItems": ["Send SDK benchmark link"],
   "keyTerms": ["BLE", "Edge Inference"],
   "followUpDraft": "Kenji-san, great talk—sharing our benchmark repo here!"
@@ -120,10 +121,13 @@ describe('coach streaming think-tag filter, language purity & MiniMax options', 
 \`\`\``;
     const briefing = parseSessionBriefingJson(raw);
     assert.equal(briefing.title, 'Edge AI Hardware Talk');
-    assert.equal(briefing.summary.length, 4);
+    assert.equal(briefing.summary.length, 5);
     assert.equal(briefing.contacts.length, 1);
     assert.equal(briefing.contacts[0]?.name, 'Kenji Sato');
+    assert.equal(briefing.contacts[0]?.role, 'Staff Eng');
+    assert.equal(briefing.contacts[0]?.company, 'EdgeLabs');
     assert.equal(briefing.contacts[0]?.contact, 'kenji@edgelabs.dev');
+    assert.deepEqual(briefing.highlights, ['180ms BLE latency', 'Launch Q2 2026']);
     assert.deepEqual(briefing.actionItems, ['Send SDK benchmark link']);
     assert.equal(briefing.followUpDraft, 'Kenji-san, great talk—sharing our benchmark repo here!');
 

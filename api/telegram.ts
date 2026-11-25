@@ -28,7 +28,7 @@ export async function POST(request: Request): Promise<Response> {
   const denied = gate(request, 'telegram-op', 20, 60_000);
   if (denied) return denied;
 
-  const body = await readJson(request, 32_000);
+  const body = await readJson(request, 48_000);
   const action = typeof body?.action === 'string' ? body.action : '';
   const serverCfg = upstreamConfig();
   const client = createTelegramClient(serverCfg);
@@ -38,7 +38,7 @@ export async function POST(request: Request): Promise<Response> {
       return json(503, { error: 'LLM service unconfigured' });
     }
     const rawHistory = Array.isArray(body?.history) ? body.history : [];
-    const history: ConversationTurn[] = rawHistory.slice(-24).flatMap((t) => {
+    const history: ConversationTurn[] = rawHistory.slice(-48).flatMap((t) => {
       if (!t || typeof t !== 'object') return [];
       const rec = t as Record<string, unknown>;
       const text = typeof rec.text === 'string' ? rec.text.trim().slice(0, 280) : '';
@@ -64,10 +64,10 @@ export async function POST(request: Request): Promise<Response> {
       if (client.isConfigured()) {
         const sent = await client.sendCard({
           kind: 'briefing',
+          mode: sessionCfg.mode,
           briefing,
           scenario: sessionCfg.scenario,
-          level: sessionCfg.level,
-          langPair: `${sessionCfg.nativeLang.toUpperCase()}->${sessionCfg.targetLang.toUpperCase()}`,
+          langPair: `${sessionCfg.targetLang.toUpperCase()}->${sessionCfg.nativeLang.toUpperCase()}`,
         });
         telegramSent = true;
         messageId = sent.messageId;
