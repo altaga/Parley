@@ -1,4 +1,4 @@
-/** Shared spectral voiceprint helpers for /test and the G2 web emulator. */
+/** Spectral voiceprint helpers for the G2 web emulator. */
 
 export const VOICEPRINT_STORAGE_KEY = 'parley_voiceprint_v1';
 export const VOICEPRINT_STORE_KEY = 'parley_voiceprint_v2';
@@ -7,7 +7,7 @@ export const DEFAULT_THRESHOLD = 0.93;
 export const FEATURE_VERSION = 2;
 /** Max relative pitch deviation from the enrolled voice still counted as "you". */
 export const PITCH_TOLERANCE = 0.18;
-/** One mic setup for enroll, /test and Live Chat so the print is measured on the same channel. */
+/** One mic setup for enroll and Live Chat so the print is measured on the same channel. */
 export const MIC_CONSTRAINTS = Object.freeze({
   echoCancellation: true,
   noiseSuppression: true,

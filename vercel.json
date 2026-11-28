@@ -3,9 +3,6 @@
   "framework": null,
   "buildCommand": "",
   "outputDirectory": "web-emulator",
-  "rewrites": [
-    { "source": "/test", "destination": "/test.html" }
-  ],
   "functions": {
     "api/coach.ts": { "maxDuration": 30 },
     "api/takeaways.ts": { "maxDuration": 30 },
