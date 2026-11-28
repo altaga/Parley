@@ -224,7 +224,7 @@ Parley is a thin layer that joins six parts. Each part does one job.
 | **MiniMax-M3** | Writes glosses, replies, translations, takeaways, Coach tips and briefings |
 | **Telegram Bot API** | Delivers briefings and brings `/cue`, `/context` and `/phrase` back to the glasses |
 
-The **official `evenhub-simulator`** is the seventh piece, used only for checks: it produced every HUD capture in section 2. Parley itself was built during the hackathon (Nov 23–29, 2026); the SDK, the simulator, the Even Hub starter and skill docs, and the three provider APIs existed before it.
+The **official `evenhub-simulator`** is the seventh piece, used only for checks: it produced every HUD capture in section 2.
 
 **How judges test it:** open the [demo page](https://parley-g2.vercel.app), or [download parley.ehpk](https://github.com/altaga/Parley/releases/latest/download/parley.ehpk) and install it on a G2 through the Even Hub beta-tester flow described at the top. Both use the same hosted backend, so no keys or access codes are needed.
 
