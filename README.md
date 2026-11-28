@@ -180,13 +180,11 @@ The rate limits protect the public demo from abuse while it runs code-less for j
 4. The HUD shows the line, the gloss and two replies, coalesced into one BLE update every 140 ms.
 5. When a provider fails, the call fails with an error. Parley never shows a made-up transcript or reply.
 
-### 5.4 Why these providers
+### 5.4 Providers and measured speed
 
 **Deepgram Nova-3** covers all five languages with one model and labels who is speaking, which the speaker separator needs.
 
 **MiniMax-M3** streams a gloss plus two replies in about 2 s and handles Japanese well. For Japanese we added **3-stream hedging** (the first clean answer wins) and an `isCleanTargetText` filter, because early outputs sometimes mixed scripts or languages.
-
-## 6. Measured latency
 
 `scripts/lang-matrix.ts` generates partner speech with edge-tts, transcribes it with **real Deepgram**, then streams **real MiniMax** replies in both reply styles. The run on **Nov 26, 2026** passed **18 / 18 cases**, and the repository's **61 automated tests** pass. The times are for the MiniMax turn only, measured after the transcript.
 
@@ -200,9 +198,9 @@ The rate limits protect the public demo from abuse while it runs code-less for j
 
 The slowest case was a long Japanese utterance at **3,943 ms**, which is why Japanese gets the hedging described above. Every transcript, gloss and reply from this run is in [`docs/benchmarks/lang-matrix-2026-11-26.json`](docs/benchmarks/lang-matrix-2026-11-26.json), so the numbers can be checked line by line.
 
-## 7. Safety and security architecture
+### 5.5 Security, enforced in code
 
-These are enforced **in code**, not in prompts:
+None of these depend on a prompt; each is checked in code:
 - **Keys:** provider keys never reach a client. The `.ehpk` bundle was scanned after building and contains only the public URL.
 - **Your display:** only the owner's Telegram chat can push text onto the glasses. Viewer chats are write-only targets, reachable only through a signed link.
 - **Outbound calls:** an SSRF allowlist permits only `api.deepgram.com`, `api.minimax.io` and `api.telegram.org`.
@@ -211,44 +209,7 @@ These are enforced **in code**, not in prompts:
 
 On the model side, every suggestion is **a reply the wearer chooses to say**. Nothing is spoken for you, and the briefing prompts forbid inventing facts about the wearer.
 
-## 8. Components
-
-Parley is a thin layer that joins six parts. Each part does one job.
-
-| Part | Role in Parley |
-| --- | --- |
-| **Even Realities G2** | The display and the microphone, driven with four inputs |
-| **Even App + Even Hub SDK** | Runs the Parley WebView on the phone and bridges HUD and mic over BLE |
-| **Vercel functions** | Hold the provider keys; authenticate, rate-limit and call the providers |
-| **Deepgram Nova-3** | Turns the partner's speech into text in five languages |
-| **MiniMax-M3** | Writes glosses, replies, translations, takeaways, Coach tips and briefings |
-| **Telegram Bot API** | Delivers briefings and brings `/cue`, `/context` and `/phrase` back to the glasses |
-
-The **official `evenhub-simulator`** is the seventh piece, used only for checks: it produced every HUD capture in section 2.
-
-**How judges test it:** open the [demo page](https://parley-g2.vercel.app), or [download parley.ehpk](https://github.com/altaga/Parley/releases/latest/download/parley.ehpk) and install it on a G2 through the Even Hub beta-tester flow described at the top. Both use the same hosted backend, so no keys or access codes are needed.
-
-## 9. Code map
-
-The glasses side lives in `app/`. These are the files that decide what the wearer sees:
-
-| Path | What is there |
-| --- | --- |
-| `app/src/hud/layouts.ts` | All 576×288 HUD screens and their gesture maps |
-| `app/src/g2/` | BLE queue, render scheduler, `pretext` fitting, protobuf events, PCM→WAV |
-| `app/src/lib/restSession.ts` | VAD + REST transport used by the `.ehpk` |
-| `app/src/domain/catalog.ts` | Modes, scenarios, CEFR levels, language pairs, the level test |
-
-The hosted functions and the evidence live outside `app/`. The functions call the provider modules below, and the scripts produced the captures and the benchmark above:
-
-| Path | What is there |
-| --- | --- |
-| `api/` | Vercel functions (auth, STT, coach, takeaways, Telegram) |
-| `server/src/providers/` | Deepgram, MiniMax and Telegram clients used by the functions |
-| `web-emulator/` | The public demo page, including voice enrollment |
-| `scripts/` | `e2e-simulator.mjs`, `verify-simulator.mjs`, `lang-matrix.ts` |
-
-Contracts, invariants and the full evidence map for automated reviewers are in [AGENTS.md](AGENTS.md).
+The file-level map, the message contracts and the full list of invariants are in [AGENTS.md](AGENTS.md).
 
 ## References
 
