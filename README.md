@@ -83,6 +83,8 @@ Telegram is not a share button here. It is the **companion channel** for the gla
 | **Write: G2 → Telegram** | **Session briefing:** an AI summary with people, roles, companies, dates, action items, key terms and a follow-up draft. Also saved phrases, conference takeaways and Coach cards. | Anyone. A viewer links **their own chat** with one tap on **Start** in @parleyg2bot. |
 | **Read: Telegram → G2** | `/cue` adds talk notes to the teleprompter. `/context` sets the event context, `/phrase` adds phrases, `/scenario` and `/level` change settings, `/clearcues` clears notes. **Sync** pulls them onto the glasses. | **Only the owner's chat** (`TELEGRAM_CHAT_ID`), so strangers cannot write onto your display. |
 
+<p align="center"><img src="docs/images/telegram-briefings.png" alt="Two Parley briefings in Telegram: a Conference summary with people and key terms, and a Coach summary with action items" width="480"/><br/><sub><b>Real briefings from @parleyg2bot</b>, sent on Nov 26 from two short test sessions (Japanese → English). Each has a summary, the people with their companies and roles, action items as checkboxes, and key terms.</sub></p>
+
 **How a judge receives a summary:**
 1. Tap **Summary → TG** in the demo. Telegram opens `t.me/parleyg2bot?start=<one-time nonce>`.
 2. Press **Start**. The server finds that `/start <nonce>` in a **private** chat and returns a **server-signed chat link** (HMAC, 30 days).

@@ -57,6 +57,10 @@ Everything is driven with the four G2 inputs, **up / down / tap / double-tap**, 
 - **Write (G2 → Telegram):** session briefings, saved phrases, conference takeaways and Coach cards. A viewer links **their own chat** with one tap on Start. The server signs that link (HMAC), so the bot can never be pointed at a chat that did not press Start.
 - **Read (Telegram → G2):** `/cue`, `/context`, `/phrase`, `/scenario`, `/level`, `/clearcues`. Accepted **only from the owner's chat**, so strangers cannot write onto your display.
 
+<img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/telegram-briefings.png" width="420" alt="Parley briefings in Telegram">
+
+*Real briefings from @parleyg2bot: a summary, the people with their roles, action items and key terms.*
+
 ### How it is built
 
 <img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/architecture.png" width="760" alt="Parley architecture">
