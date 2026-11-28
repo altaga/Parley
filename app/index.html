@@ -30,6 +30,30 @@
         </p>
       </header>
 
+      <section id="access-panel" class="panel" aria-labelledby="access-heading" hidden>
+        <div class="panel-header">
+          <h2 id="access-heading" class="panel-title">Access Code</h2>
+        </div>
+        <form id="access-form" class="inline-form" novalidate>
+          <label class="field inline-grow">
+            <span class="field-label">Enter the access code to connect Parley</span>
+            <input
+              id="input-access-code"
+              name="password"
+              type="password"
+              class="input"
+              maxlength="128"
+              autocomplete="current-password"
+              autocapitalize="off"
+              spellcheck="false"
+              required
+            />
+          </label>
+          <button id="btn-access-submit" type="submit" class="btn btn-primary">Connect</button>
+        </form>
+        <p id="access-error" class="muted-text" role="alert" hidden></p>
+      </section>
+
       <section class="panel" aria-labelledby="telemetry-heading">
         <div class="panel-header">
           <h2 id="telemetry-heading" class="panel-title">Live Stream Telemetry</h2>
@@ -101,6 +125,14 @@
             maxlength="240"
             placeholder="e.g. Tokyo AI hardware meetup, speaking with embedded engineers"
           />
+        </label>
+
+        <label class="field">
+          <span class="field-label">Live Chat suggestion style</span>
+          <select id="select-reply-style" class="input" aria-label="Live Chat suggestion style">
+            <option value="phrases" selected>Phrases — complete speakable lines</option>
+            <option value="words">Words — comma-separated cues</option>
+          </select>
         </label>
 
         <div class="toggle-row">

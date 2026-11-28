@@ -6,7 +6,7 @@ Real-time *heads-up* communication copilot for **Even Realities G2** smart glass
 
 - `app/` — Official Even Hub G2 WebView + HUD (`@evenrealities/even_hub_sdk@^0.0.16`, `@evenrealities/pretext@^0.1.4`)
   - `app/app.json` — Even Hub manifest (`com.parley.g2`, `min_sdk_version: "0.0.16"`, `g2-microphone`, `phone-microphone`)
-  - `app/src/domain/catalog.ts` — 4 modes (`conversation`, `conference`, `presenter`, `bridge`), 8 scenarios + `custom`, CEFR levels `A2–C1`, language pairs, and adaptive 10-question test
+  - `app/src/domain/catalog.ts` — 4 modes (`conversation`, `conference`, `presenter`, `bridge`/Coach translate+tips), 8 scenarios + `custom`, CEFR levels `A2–C1`, language pairs, and adaptive 10-question test
   - `app/src/g2/` — `G2BridgeClient` (serial BLE queue + timeout), `G2RenderScheduler` (140 ms `textContainerUpgrade` coalescing), `textFit.ts` (`@evenrealities/pretext`), protobuf normalizer (`normalizeEvenHubEvent`), PCM->WAV encoder, and background persistence
   - `app/src/hud/layouts.ts` — 576x288 monochrome layouts fully operable with `up`/`down`/`click`/`double_click`, including G2-triggered Telegram Read & Write actions
   - `app/src/appController.ts` & `app/src/ui/companion.ts` — unified state machine and DOM-only companion UI (zero `innerHTML`)

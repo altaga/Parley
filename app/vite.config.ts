@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  // Relative asset URLs so the packaged .ehpk loads no matter where the Even App serves it from.
+  base: './',
   server: {
     host: true,
     port: 5173,

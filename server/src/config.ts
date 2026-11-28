@@ -6,6 +6,10 @@ export interface ServerConfig {
   readonly port: number;
   readonly nodeEnv: string;
   readonly corsAllowedOrigins: ReadonlySet<string>;
+  /** `CORS_ALLOWED_ORIGINS=*`: any origin, never with credentials. Only honored when bearer auth is required. */
+  readonly corsAllowAnyOrigin: boolean;
+  /** Number of trusted reverse-proxy hops for client IPs (rate limits). */
+  readonly trustProxyHops: number;
   readonly rateLimitMax: number;
   readonly rateLimitWindowMs: number;
   readonly rateLimitReportOnly: boolean;
@@ -81,6 +85,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     port: parseBoundedInt(env.PORT, DEFAULT_PORT, 1, 65535),
     nodeEnv: env.NODE_ENV?.trim() || 'development',
     corsAllowedOrigins: parseOriginList(env.CORS_ALLOWED_ORIGINS),
+    // Bearer tokens are not ambient credentials, so "*" cannot be used for CSRF-style abuse;
+    // still refuse it unless auth is enforced, so an open dev server never widens CORS.
+    corsAllowAnyOrigin:
+      env.CORS_ALLOWED_ORIGINS?.trim() === '*' &&
+      (env.NODE_ENV === 'production' || env.PARLEY_REQUIRE_AUTH === '1'),
+    trustProxyHops: parseBoundedInt(env.TRUST_PROXY_HOPS, 0, 0, 5),
     rateLimitMax: parseBoundedInt(env.RATE_LIMIT_MAX, DEFAULT_RATE_LIMIT_MAX, 1, 100_000),
     rateLimitWindowMs: parseBoundedInt(env.RATE_LIMIT_WINDOW_MS, DEFAULT_RATE_LIMIT_WINDOW_MS, 1000, 3_600_000),
     rateLimitReportOnly: env.RATE_LIMIT_REPORT_ONLY === 'true',

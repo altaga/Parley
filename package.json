@@ -20,6 +20,7 @@
     "sim:auto": "evenhub-simulator http://localhost:5173 --automation-port 9898",
     "sim:verify": "node scripts/verify-simulator.mjs",
     "e2e": "node scripts/e2e-simulator.mjs",
+    "test:lang-matrix": "npm --prefix server run lang-matrix",
     "typecheck": "npm --prefix app run typecheck && npm --prefix server run typecheck",
     "test": "npm --prefix app run test && npm --prefix server run test",
     "build": "npm --prefix app run build && npm --prefix server run build",

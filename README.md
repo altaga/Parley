@@ -12,11 +12,11 @@ Designed for people who already have a foundation in another language and want t
   1. **`Conversation` (Live Copilot):** Context-aware gloss tailored to your level plus 3 natural, ready-to-glance reply options (save any phrase to your Phrasebook or push to Telegram with one tap).
   2. **`Conference` (Quiet Prompter):** Ordered real-time sentence-by-sentence translation while you watch slides, plus instant toggle to **Takeaways & Q&A** (and one-tap push to Telegram).
   3. **`Presenter` (Stage Cue & Q&A Bridge):** Concise talk bullets synced directly from Telegram (`/cue`) or companion UI, plus live audience-question bridge phrasing on demand.
-  4. **`Bridge` (Minimal Rescue):** Zero clutter in normal flow — wakes quietly only on idioms, fast jargon, or explicit tap rescue.
+  4. **`Coach` (Translate + Tips):** Classroom-style listen mode — translates what people say into your language and explains rare words, idioms, or jargon.
 - **8 Conversational Scenarios + Custom Context:** Casual/Social, Networking, Technical/Engineering, Executive/Formal, Academic Q&A, Everyday/Travel, Nuanced Debate, Empathic/Cultural, plus free-form event context.
 - **Adaptive Level Calibration (`A2` → `C1`):** Interactive 10-question diagnostic directly inside the G2 HUD (`EN`, `JA`, `ES`) plus manual level override and optional Japanese phonetic readings.
 - **Bidirectional Telegram Integration (Read + Write):**
-  - **Write from G2 / Emulator:** Push saved phrases, live bridge rescues, or Conference Takeaways + Q&A summaries directly to your Telegram chat for post-event review.
+  - **Write from G2 / Emulator:** Push saved phrases, Coach translation cards, or Conference Takeaways + Q&A summaries directly to your Telegram chat for post-event review.
   - **Read into G2:** Send `/cue <bullet>`, `/context <event info>`, `/phrase <text>`, `/scenario <id>`, or `/clearcues` from Telegram and pull them onto the G2 glasses with one tap (`Sync from Telegram`).
 - **Real Streaming Architecture (`/ws/session` + Zero-Trust Proxy):**
   - **STT:** Real **Deepgram Nova-3** WebSocket streaming (`16 kHz` `s16le` mono PCM, no audio stored on disk).

@@ -12,7 +12,7 @@ export function securityHeaders(_req: Request, res: Response, next: NextFunction
 }
 
 /** Exact-origin CORS guard emitting `Vary: Origin`. */
-export function createCorsMiddleware(allowedOrigins: ReadonlySet<string>): RequestHandler {
+export function createCorsMiddleware(allowedOrigins: ReadonlySet<string>, allowAny = false): RequestHandler {
   return (req: Request, res: Response, next: NextFunction): void => {
     res.vary('Origin');
 
@@ -29,7 +29,7 @@ export function createCorsMiddleware(allowedOrigins: ReadonlySet<string>): Reque
       normalizedOrigin = null;
     }
 
-    const isAllowed = normalizedOrigin !== null && allowedOrigins.has(normalizedOrigin);
+    const isAllowed = normalizedOrigin !== null && (allowAny || allowedOrigins.has(normalizedOrigin));
     if (!isAllowed) {
       res.locals.policyDecision = 'deny_cors_origin';
       res.status(403).json({
@@ -40,9 +40,10 @@ export function createCorsMiddleware(allowedOrigins: ReadonlySet<string>): Reque
       return;
     }
 
+    // Never paired with Access-Control-Allow-Credentials: auth is a bearer header, not a cookie.
     res.setHeader('Access-Control-Allow-Origin', normalizedOrigin!);
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Requested-With, X-CSRF-Token');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Requested-With, X-CSRF-Token');
     res.setHeader('Access-Control-Max-Age', '600');
 
     if (req.method === 'OPTIONS') {
@@ -55,7 +56,7 @@ export function createCorsMiddleware(allowedOrigins: ReadonlySet<string>): Reque
 }
 
 /** Rejects `Sec-Fetch-Site: cross-site` on mutating requests unless carrying an allowlisted Origin. */
-export function createSecFetchSiteGuard(allowedOrigins: ReadonlySet<string>): RequestHandler {
+export function createSecFetchSiteGuard(allowedOrigins: ReadonlySet<string>, allowAny = false): RequestHandler {
   const mutatingMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
   return (req: Request, res: Response, next: NextFunction): void => {
     if (!mutatingMethods.has(req.method.toUpperCase())) {
@@ -73,7 +74,7 @@ export function createSecFetchSiteGuard(allowedOrigins: ReadonlySet<string>): Re
     let originAllowed = false;
     if (typeof originHeader === 'string') {
       try {
-        originAllowed = allowedOrigins.has(new URL(originHeader).origin);
+        originAllowed = allowAny || allowedOrigins.has(new URL(originHeader).origin);
       } catch {
         originAllowed = false;
       }

@@ -27,7 +27,12 @@ import {
   checkHealth,
   getTelegramStatus,
   listPhrasebook,
+  loginAnonymously,
+  loginWithAccessCode,
+  OPEN_ACCESS,
+  SESSION_TRANSPORT,
   savePhrasebookItem,
+  ApiError,
   syncTelegramCommands,
   type PhrasebookItem,
 } from './lib/api';
@@ -36,6 +41,18 @@ import {
   type ServerStreamEvent,
   type SessionBriefing,
 } from './lib/sessionSocket';
+import { getAuthToken } from './lib/authSession';
+import { RestSessionClient, type SessionTransport } from './lib/restSession';
+import { getTelegramLink, newLinkNonce, waitForTelegramLink } from './lib/telegramLink';
+
+export interface AccessState {
+  /** Backend enforces the access-code login. */
+  required: boolean;
+  /** A token is held in memory. */
+  signedIn: boolean;
+  busy: boolean;
+  error: string | null;
+}
 
 export interface ControllerSnapshot {
   hud: HudRenderState;
@@ -52,6 +69,7 @@ export interface ControllerSnapshot {
   pcmBytes: number;
   phrasebook: PhrasebookItem[];
   recentLogs: Array<{ label: string; time: string }>;
+  access: AccessState;
 }
 
 const PREFS_STORAGE_KEY = 'parley_prefs_v1';
@@ -59,7 +77,7 @@ const PREFS_STORAGE_KEY = 'parley_prefs_v1';
 export class ParleyController {
   private readonly client = new G2BridgeClient({ callTimeoutMs: 5000 });
   private readonly scheduler = new G2RenderScheduler(this.client, 140);
-  private readonly socket: SessionSocketClient;
+  private readonly socket: SessionTransport;
   private listeners = new Set<(snap: ControllerSnapshot) => void>();
   private unsubFns: Array<() => void> = [];
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -75,6 +93,7 @@ export class ParleyController {
     micSource: 'glasses',
     micActive: false,
     phoneticAid: false,
+    replyStyle: 'phrases',
     hubCursor: 0,
     scenarioCursor: 1,
     convCursor: 0,
@@ -115,9 +134,12 @@ export class ParleyController {
   private pcmBytes = 0;
   private phrasebook: PhrasebookItem[] = [];
   private recentLogs: Array<{ label: string; time: string }> = [];
+  private access: AccessState = { required: false, signedIn: false, busy: false, error: null };
+  private lastAnonRetryAt = 0;
 
   constructor() {
-    this.socket = new SessionSocketClient(
+    const Transport = SESSION_TRANSPORT === 'rest' ? RestSessionClient : SessionSocketClient;
+    this.socket = new Transport(
       (evt) => this.handleServerEvent(evt),
       (connected) => {
         this.wsConnected = connected;
@@ -125,6 +147,18 @@ export class ParleyController {
           this.syncSessionConfig();
         }
         this.emitSnapshot();
+      },
+      () => {
+        // Open builds silently fetch a fresh token, at most once a minute (no retry storm).
+        if (OPEN_ACCESS && Date.now() - this.lastAnonRetryAt > 60_000) {
+          this.lastAnonRetryAt = Date.now();
+          this.logEvent('Session renewed');
+          void this.connectBackend();
+          return;
+        }
+        this.access = { ...this.access, required: true, signedIn: false, busy: false, error: 'Session expired. Enter the access code again.' };
+        this.logEvent('Access session expired');
+        this.syncAccessHint();
       },
     );
 
@@ -139,6 +173,7 @@ export class ParleyController {
         targetLang: this.state.targetLang,
         micSource: this.state.micSource,
         phoneticAid: this.state.phoneticAid,
+        replyStyle: this.state.replyStyle,
         activeCueIndex: this.state.activeCueIndex,
         customContext: this.customContext,
       }),
@@ -151,6 +186,9 @@ export class ParleyController {
         if (typeof saved.targetLang === 'string') this.state.targetLang = saved.targetLang as LangCode;
         if (typeof saved.micSource === 'string') this.state.micSource = saved.micSource as MicSource;
         if (typeof saved.phoneticAid === 'boolean') this.state.phoneticAid = saved.phoneticAid;
+        if (saved.replyStyle === 'words' || saved.replyStyle === 'phrases') {
+          this.state.replyStyle = saved.replyStyle;
+        }
         if (typeof saved.activeCueIndex === 'number') this.state.activeCueIndex = saved.activeCueIndex;
         if (typeof saved.customContext === 'string') this.customContext = saved.customContext;
       },
@@ -181,6 +219,7 @@ export class ParleyController {
       pcmBytes: this.pcmBytes,
       phrasebook: [...this.phrasebook],
       recentLogs: [...this.recentLogs],
+      access: { ...this.access },
     };
   }
 
@@ -197,8 +236,7 @@ export class ParleyController {
   }
 
   async init(): Promise<void> {
-    this.socket.connect();
-    void this.refreshBackendStatus();
+    void this.connectBackend();
 
     const bridge = await this.client.connect(3000);
     if (!bridge || !G2BridgeClient.hasHostHandler()) {
@@ -224,12 +262,16 @@ export class ParleyController {
         nativeLang?: LangCode;
         targetLang?: LangCode;
         phoneticAid?: boolean;
+        replyStyle?: 'words' | 'phrases';
       }>(this.client, PREFS_STORAGE_KEY);
       if (savedPrefs?.scenario) this.state.scenario = savedPrefs.scenario;
       if (savedPrefs?.level) this.state.level = savedPrefs.level;
       if (savedPrefs?.nativeLang) this.state.nativeLang = savedPrefs.nativeLang;
       if (savedPrefs?.targetLang) this.state.targetLang = savedPrefs.targetLang;
       if (typeof savedPrefs?.phoneticAid === 'boolean') this.state.phoneticAid = savedPrefs.phoneticAid;
+      if (savedPrefs?.replyStyle === 'words' || savedPrefs?.replyStyle === 'phrases') {
+        this.state.replyStyle = savedPrefs.replyStyle;
+      }
     } catch {
       // Ignore storage read error cleanly.
     }
@@ -257,6 +299,61 @@ export class ParleyController {
     this.bridgeTone = 'ok';
     this.logEvent('G2 HUD startup container active');
     console.log(`[APP_READY] screen=${this.state.screen} mode=${this.state.mode}`);
+  }
+
+  /** Open the stream only when the backend is open (dev) or a token is held (public). */
+  private async connectBackend(): Promise<void> {
+    try {
+      const health = await checkHealth();
+      if (health.providers) this.providers = health.providers;
+      this.access = { ...this.access, required: health.auth === 'required' };
+    } catch {
+      // Unreachable backend: try the stream anyway; it reconnects with backoff.
+    }
+    if (this.access.required && !getAuthToken() && OPEN_ACCESS) {
+      try {
+        await loginAnonymously();
+        this.logEvent('Connected');
+      } catch {
+        // Open access switched off on the backend: fall back to the access-code panel.
+      }
+    }
+    if (this.access.required && !getAuthToken()) {
+      this.access = { ...this.access, signedIn: false };
+      this.logEvent('Enter the access code to connect');
+      this.syncAccessHint();
+      return;
+    }
+    this.access = { ...this.access, signedIn: Boolean(getAuthToken()) };
+    this.socket.connect();
+    void this.refreshBackendStatus();
+  }
+
+  async submitAccessCode(code: string): Promise<void> {
+    const trimmed = code.trim();
+    if (!trimmed || this.access.busy) return;
+    this.access = { ...this.access, busy: true, error: null };
+    this.emitSnapshot();
+    try {
+      await loginWithAccessCode(trimmed);
+      this.access = { required: true, signedIn: true, busy: false, error: null };
+      this.logEvent('Access granted');
+      this.syncAccessHint();
+      this.socket.connect();
+      void this.refreshBackendStatus();
+    } catch (err) {
+      const status = err instanceof ApiError ? err.status : 0;
+      const error =
+        status === 401
+          ? 'Wrong access code.'
+          : status === 429
+            ? 'Too many attempts. Wait a few minutes.'
+            : status === 0
+              ? 'Backend unreachable. Check the connection.'
+              : 'Sign-in unavailable right now.';
+      this.access = { ...this.access, busy: false, signedIn: false, error };
+      this.emitSnapshot();
+    }
   }
 
   private async refreshBackendStatus(): Promise<void> {
@@ -298,6 +395,7 @@ export class ParleyController {
         targetLang: this.state.targetLang,
         customContext: this.customContext,
         phoneticAid: this.state.phoneticAid,
+        replyStyle: this.state.replyStyle,
         presenterCues: this.state.presenterCues,
         activeCueIndex: this.state.activeCueIndex,
         micSource: this.state.micSource,
@@ -313,6 +411,7 @@ export class ParleyController {
       nativeLang: this.state.nativeLang,
       targetLang: this.state.targetLang,
       phoneticAid: this.state.phoneticAid,
+      replyStyle: this.state.replyStyle,
     });
   }
 
@@ -385,6 +484,13 @@ export class ParleyController {
 
   setPhoneticAid(enabled: boolean): void {
     this.state.phoneticAid = enabled;
+    this.syncSessionConfig();
+    this.persistPreferences();
+    void this.renderHud(true);
+  }
+
+  setReplyStyle(style: 'words' | 'phrases'): void {
+    this.state.replyStyle = style;
     this.syncSessionConfig();
     this.persistPreferences();
     void this.renderHud(true);
@@ -466,6 +572,32 @@ export class ParleyController {
       this.showToast('Telegram sync failed');
       this.logEvent('Telegram sync failed');
     }
+  }
+
+  /**
+   * Phone button: on the public (REST) build, link the viewer's own Telegram first so the
+   * briefing lands in their chat. Must run inside the click (window.open). Glasses gestures
+   * skip linking and use the linked chat if any, else the owner chat.
+   */
+  async sendBriefingFromPhone(): Promise<void> {
+    if (SESSION_TRANSPORT === 'rest' && !getTelegramLink().link) {
+      if (!this.telegramBotUsername) {
+        this.showToast('Telegram unavailable');
+        return;
+      }
+      const nonce = newLinkNonce();
+      window.open(`https://t.me/${this.telegramBotUsername}?start=${nonce}`, '_blank', 'noopener');
+      this.showToast('Tap START in Telegram');
+      this.logEvent('Waiting for Telegram Start…');
+      if (!(await waitForTelegramLink(nonce))) {
+        this.showToast('Telegram not connected');
+        this.logEvent('Telegram link timed out — tap again');
+        return;
+      }
+      const { name } = getTelegramLink();
+      this.logEvent(`Telegram connected${name ? ` · ${name}` : ''}`);
+    }
+    this.sendSessionBriefingToTelegram();
   }
 
   sendSessionBriefingToTelegram(): void {
@@ -586,9 +718,21 @@ export class ParleyController {
     this.state.savedToast = msg;
     void this.renderHud(true);
     this.toastTimer = setTimeout(() => {
-      this.state.savedToast = '';
+      this.toastTimer = null;
+      this.state.savedToast = this.accessHint();
       void this.renderHud(true);
     }, 2200);
+  }
+
+  /** Persistent on-glasses setup hint while the phone still needs the access code. */
+  private accessHint(): string {
+    return this.access.required && !this.access.signedIn ? 'Enter access code on phone' : '';
+  }
+
+  private syncAccessHint(): void {
+    if (this.toastTimer) return;
+    this.state.savedToast = this.accessHint();
+    void this.renderHud(true);
   }
 
   private async saveSelectedSuggestion(): Promise<void> {
@@ -842,7 +986,7 @@ export class ParleyController {
 
       case 'bridge': {
         this.socket.sendControl({ type: 'request_rescue' });
-        this.showToast('Fetching rescue phrases…');
+        this.showToast('Refreshing Coach…');
       }
     }
   }

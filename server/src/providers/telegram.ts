@@ -25,8 +25,12 @@ export interface TelegramStatus {
 export interface TelegramClient {
   isConfigured(): boolean;
   getStatus(): Promise<TelegramStatus>;
-  sendCard(card: TelegramCardPayload): Promise<{ messageId: number; sentAt: string }>;
+  /** Send to the owner chat, or to `toChatId` (a viewer who linked their Telegram). */
+  sendCard(card: TelegramCardPayload, toChatId?: string): Promise<{ messageId: number; sentAt: string }>;
   syncCommands(): Promise<TelegramCueSyncResult>;
+  /** Private chat that sent `/start <nonce>` to the bot, if any (deep-link pairing). */
+  findStartChat(nonce: string): Promise<{ chatId: string; name: string } | null>;
+  sendTextTo(chatId: string, html: string): Promise<{ messageId: number }>;
 }
 
 export type FetchLike = (target: string | URL, options: SafeFetchOptions) => Promise<globalThis.Response>;
@@ -34,9 +38,32 @@ export type FetchLike = (target: string | URL, options: SafeFetchOptions) => Pro
 interface TelegramUpdate {
   update_id?: number;
   message?: {
-    chat?: { id?: number | string };
+    chat?: { id?: number | string; type?: string; first_name?: string };
     text?: string;
   };
+}
+
+/** Deep-link payloads we accept: https://core.telegram.org/bots/features#deep-linking */
+export const LINK_NONCE_RE = /^[A-Za-z0-9_-]{16,48}$/;
+
+/**
+ * Finds the private chat that pressed Start on `t.me/<bot>?start=<nonce>`. Only exact
+ * `/start <nonce>` from a private chat matches, so a nonce cannot bind a group or channel.
+ */
+export function findStartUpdate(
+  updates: ReadonlyArray<TelegramUpdate>,
+  nonce: string,
+): { chatId: string; name: string } | null {
+  if (!LINK_NONCE_RE.test(nonce)) return null;
+  for (let i = updates.length - 1; i >= 0; i -= 1) {
+    const msg = updates[i].message;
+    const text = typeof msg?.text === 'string' ? msg.text.trim() : '';
+    if (text !== `/start ${nonce}`) continue;
+    if (msg?.chat?.type && msg.chat.type !== 'private') continue;
+    if (msg?.chat?.id === undefined) continue;
+    return { chatId: String(msg.chat.id), name: (msg.chat.first_name ?? '').slice(0, 40) };
+  }
+  return null;
 }
 
 export function escapeHtml(raw: string): string {
@@ -77,10 +104,10 @@ export function formatTelegramCardHtml(card: TelegramCardPayload): string {
   }
 
   if (card.kind === 'bridge') {
-    const lines = [`<b>Parley · Bridge Rescue</b>${badge}`];
-    if (card.note?.trim()) lines.push(`<i>Nuance:</i> ${escapeHtml(card.note.trim())}`);
+    const lines = [`<b>Parley · Coach</b>${badge}`];
+    if (card.note?.trim()) lines.push(`<i>Translation:</i> ${escapeHtml(card.note.trim())}`);
     for (const sug of (card.suggestions ?? []).slice(0, 4)) {
-      if (sug.trim()) lines.push(`→ ${escapeHtml(sug.trim())}`);
+      if (sug.trim()) lines.push(`Tip: ${escapeHtml(sug.trim())}`);
     }
     return lines.join('\n');
   }
@@ -93,7 +120,7 @@ export function formatTelegramCardHtml(card: TelegramCardPayload): string {
         : card.mode === 'conversation'
           ? 'Parley · Live Chat Summary'
           : card.mode === 'bridge'
-            ? 'Parley · Rescue Summary'
+            ? 'Parley · Coach Summary'
             : 'Parley · Session Briefing';
     const lines = [`<b>${heading}</b>${badge}`, `<b>${escapeHtml(b.title)}</b>`];
 
@@ -267,8 +294,37 @@ export function createTelegramClient(config: ServerConfig, fetchFn: FetchLike = 
       return { configured: true, botUsername: me.username };
     },
 
-    async sendCard(card: TelegramCardPayload): Promise<{ messageId: number; sentAt: string }> {
-      const { token, chatId } = requireCredentials();
+    async findStartChat(nonce: string): Promise<{ chatId: string; name: string } | null> {
+      const token = config.getProviderSecret('telegram');
+      if (!token) throw new TelegramNotConfiguredError();
+      // Negative offset reads the newest updates without confirming them for the owner's /sync,
+      // and keeps Telegram's pending queue bounded.
+      const updates = await callBotApi<TelegramUpdate[]>(token, 'getUpdates', {
+        offset: -100,
+        limit: 100,
+        timeout: 0,
+        allowed_updates: ['message'],
+      });
+      return findStartUpdate(updates, nonce);
+    },
+
+    async sendTextTo(chatId: string, html: string): Promise<{ messageId: number }> {
+      const token = config.getProviderSecret('telegram');
+      if (!token) throw new TelegramNotConfiguredError();
+      const result = await callBotApi<{ message_id: number }>(token, 'sendMessage', {
+        chat_id: chatId,
+        text: html,
+        parse_mode: 'HTML',
+        disable_web_page_preview: true,
+      });
+      return { messageId: result.message_id };
+    },
+
+    async sendCard(card: TelegramCardPayload, toChatId?: string): Promise<{ messageId: number; sentAt: string }> {
+      const owner = toChatId ? null : requireCredentials();
+      const token = owner?.token ?? config.getProviderSecret('telegram');
+      if (!token) throw new TelegramNotConfiguredError();
+      const chatId = toChatId ?? owner!.chatId;
       const html = formatTelegramCardHtml(card);
       const result = await callBotApi<{ message_id: number; date?: number }>(token, 'sendMessage', {
         chat_id: chatId,

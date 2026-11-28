@@ -2,10 +2,17 @@
   "package_id": "com.parley.g2",
   "edition": "202601",
   "name": "Parley",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
+    {
+      "name": "network",
+      "desc": "Sends speech audio and text to the Parley backend for transcription (Deepgram), coaching (MiniMax) and Telegram cards. No API keys ship in the app.",
+      "whitelist": [
+        "https://parley-g2.vercel.app"
+      ]
+    },
     {
       "name": "g2-microphone",
       "desc": "Stream live audio from G2 glasses microphones for real-time conversation coaching."
@@ -15,5 +22,11 @@
       "desc": "Stream distant conference audio from the paired phone microphone in large halls."
     }
   ],
-  "supported_languages": ["en", "es", "ja", "fr", "de"]
+  "supported_languages": [
+    "en",
+    "es",
+    "ja",
+    "fr",
+    "de"
+  ]
 }

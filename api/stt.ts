@@ -1,6 +1,8 @@
 import { VALID_LANGS, type LangCode } from '../server/src/domain/protocol.js';
 import { SttNotConfiguredError, transcribeAudioBuffer } from '../server/src/providers/stt.js';
-import { gate, json, upstreamConfig } from './_lib/guard.js';
+import { gate, json, upstreamConfig, preflight } from './_lib/guard.js';
+
+export const OPTIONS = preflight;
 
 export const maxDuration = 30;
 

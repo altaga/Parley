@@ -5,8 +5,10 @@ import {
   type TelegramCardPayload,
 } from '../server/src/domain/protocol.js';
 import { CoachNotConfiguredError, MiniMaxCoachProvider } from '../server/src/providers/coach.js';
-import { createTelegramClient, TelegramNotConfiguredError } from '../server/src/providers/telegram.js';
-import { gate, json, readJson, upstreamConfig } from './_lib/guard.js';
+import { createTelegramClient, LINK_NONCE_RE, TelegramNotConfiguredError } from '../server/src/providers/telegram.js';
+import { gate, json, readJson, signChatLink, upstreamConfig, verifyChatLink, preflight } from './_lib/guard.js';
+
+export const OPTIONS = preflight;
 
 export const maxDuration = 25;
 
@@ -24,14 +26,49 @@ export async function GET(request: Request): Promise<Response> {
   }
 }
 
+/**
+ * POST /api/telegram?op=link  { nonce }  — viewer pairing. The page opened
+ * `t.me/<bot>?start=<nonce>`; once that private chat pressed Start we return a signed link
+ * (`chatId.exp.sig`) the client sends back as `link` so summaries go to the viewer's own chat.
+ * Polled every few seconds, hence its own rate-limit bucket.
+ */
+async function linkViewerChat(body: Record<string, unknown> | null): Promise<Response> {
+  const nonce = typeof body?.nonce === 'string' ? body.nonce : '';
+  if (!LINK_NONCE_RE.test(nonce)) return json(400, { error: 'Invalid link code' });
+  const client = createTelegramClient(upstreamConfig());
+  try {
+    const found = await client.findStartChat(nonce);
+    if (!found) return json(200, { linked: false });
+    const link = signChatLink(found.chatId);
+    if (!link) return json(503, { error: 'Service unavailable' });
+    await client.sendTextTo(
+      found.chatId,
+      '✅ <b>Parley connected</b>\nYour session summaries will arrive in this chat.',
+    );
+    return json(200, { linked: true, link, name: found.name });
+  } catch (err) {
+    if (err instanceof TelegramNotConfiguredError) return json(503, { error: 'Telegram Bot is not configured' });
+    return json(502, { error: 'Telegram upstream request failed' });
+  }
+}
+
 export async function POST(request: Request): Promise<Response> {
-  const denied = gate(request, 'telegram-op', 20, 60_000);
+  const isLink = new URL(request.url).searchParams.get('op') === 'link';
+  const denied = gate(request, isLink ? 'telegram-link' : 'telegram-op', isLink ? 45 : 20, 60_000);
   if (denied) return denied;
 
   const body = await readJson(request, 48_000);
+  if (isLink) return linkViewerChat(body);
+
   const action = typeof body?.action === 'string' ? body.action : '';
   const serverCfg = upstreamConfig();
   const client = createTelegramClient(serverCfg);
+  // Viewer's own chat when they linked Telegram; otherwise the owner chat (TELEGRAM_CHAT_ID).
+  const hasLink = typeof body?.link === 'string' && body.link.length > 0;
+  const viewerChat = hasLink ? verifyChatLink(body?.link) : null;
+  if (hasLink && !viewerChat) return json(409, { error: 'Telegram link expired. Connect again.', relink: true });
+  const toChat = viewerChat ?? undefined;
+  const canSend = Boolean(toChat) || client.isConfigured();
 
   if (action === 'briefing') {
     if (!serverCfg.getProviderSecret('minimax')) {
@@ -61,14 +98,17 @@ export async function POST(request: Request): Promise<Response> {
       );
       let telegramSent = false;
       let messageId: number | undefined;
-      if (client.isConfigured()) {
-        const sent = await client.sendCard({
+      if (canSend) {
+        const sent = await client.sendCard(
+          {
           kind: 'briefing',
           mode: sessionCfg.mode,
           briefing,
           scenario: sessionCfg.scenario,
           langPair: `${sessionCfg.targetLang.toUpperCase()}->${sessionCfg.nativeLang.toUpperCase()}`,
-        });
+          },
+          toChat,
+        );
         telegramSent = true;
         messageId = sent.messageId;
       }
@@ -81,12 +121,13 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
 
-  if (!client.isConfigured()) {
+  if (!canSend) {
     return json(503, { error: 'Telegram Bot is not configured' });
   }
 
   try {
     if (action === 'sync') {
+      if (!client.isConfigured()) return json(503, { error: 'Telegram Bot is not configured' });
       return json(200, { result: await client.syncCommands() });
     }
 
@@ -95,7 +136,7 @@ export async function POST(request: Request): Promise<Response> {
       if (!card || typeof card !== 'object' || !VALID_KINDS.has(card.kind)) {
         return json(400, { error: 'Invalid Telegram card payload' });
       }
-      return json(200, await client.sendCard(card));
+      return json(200, await client.sendCard(card, toChat));
     }
 
     return json(400, { error: 'Unsupported Telegram action' });
