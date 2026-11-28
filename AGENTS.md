@@ -115,7 +115,8 @@ Inbound, regex `^\/(cue|clearcues|context|phrase|scenario|level)(?:@\w+)?(?:\s+(
 
 | Capability | Status | Evidence |
 | --- | --- | --- |
-| 4 modes, scenarios, level test on the HUD | verified (simulator) | `scripts/e2e-simulator.mjs`; captures in `docs/images/hud-*.png` |
+| 4 modes on the HUD | verified (simulator) | `scripts/e2e-simulator.mjs`; captures in `docs/images/hud-*.png` |
+| Scenario switch and 10-question level test | verified (simulator, Nov 28) | Driven with `up`/`down`/`click` only: scenario Networking → Formal shown in the hub and Live Chat headers; test result applied (C1 → B1) |
 | Live coach on the public demo | verified (production) | https://parley-g2.vercel.app; `docs/images/web-live-chat-mobile.png` (485 ms first token, 721 ms total) |
 | Speech → coach across 5 languages | verified, 18/18 | `docs/benchmarks/lang-matrix-2026-11-26.json` (median first token 1,063 ms, full reply 1,950 ms) |
 | Telegram briefing to owner chat | verified | `docs/images/telegram-briefings.png` (Nov 26) |
