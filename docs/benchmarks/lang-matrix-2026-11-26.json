@@ -1,0 +1,335 @@
+{
+  "generatedAt": "2026-11-26T18:05:33.967Z",
+  "summary": {
+    "total": 18,
+    "passed": 18,
+    "failed": 0,
+    "byLang": {
+      "en": {
+        "pass": 5,
+        "fail": 0
+      },
+      "es": {
+        "pass": 4,
+        "fail": 0
+      },
+      "ja": {
+        "pass": 5,
+        "fail": 0
+      },
+      "fr": {
+        "pass": 2,
+        "fail": 0
+      },
+      "de": {
+        "pass": 2,
+        "fail": 0
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "en-short-phrases",
+      "lang": "en",
+      "size": "short",
+      "replyStyle": "phrases",
+      "ok": true,
+      "sttChars": 110,
+      "sttPreview": "How did your product demo go this morning? I especially want the latency numbers and the biggest risk you saw.",
+      "gloss": "Pregunta cómo te fue en la demo de hoy en la mañana y si sobre todo quieres los números de latencia y el mayor riesgo que viste.",
+      "suggestions": [
+        "Should I give you the latency breakdown first?",
+        "Which risk matters more: latency or reliability?"
+      ],
+      "firstTokenMs": 1542,
+      "totalMs": 1950,
+      "errors": []
+    },
+    {
+      "id": "en-short-words",
+      "lang": "en",
+      "size": "short",
+      "replyStyle": "words",
+      "ok": true,
+      "sttChars": 110,
+      "sttPreview": "How did your product demo go this morning? I especially want the latency numbers and the biggest risk you saw.",
+      "gloss": "Pregunta cómo te fue en la demo de hoy en la mañana y, en particular, quiere conocer las cifras de latencia y el mayor riesgo que viste.",
+      "suggestions": [
+        "latency numbers, biggest risk, mitigation step",
+        "demo goal, failure point, next test"
+      ],
+      "firstTokenMs": 1094,
+      "totalMs": 1494,
+      "errors": []
+    },
+    {
+      "id": "es-short-phrases",
+      "lang": "es",
+      "size": "short",
+      "replyStyle": "phrases",
+      "ok": true,
+      "sttChars": 109,
+      "sttPreview": "¿Cómo te fue en la demo del producto esta mañana? Quiero los números de latencia y el mayor riesgo que viste.",
+      "gloss": "Asking how the product demo this morning went, and specifically requesting the latency numbers and the biggest risk you saw.",
+      "suggestions": [
+        "No tengo los datos; ¿quieres latencia y riesgo primero?",
+        "¿Te los comparto por mensaje o en una reunión?"
+      ],
+      "firstTokenMs": 1353,
+      "totalMs": 2035,
+      "errors": []
+    },
+    {
+      "id": "es-short-words",
+      "lang": "es",
+      "size": "short",
+      "replyStyle": "words",
+      "ok": true,
+      "sttChars": 109,
+      "sttPreview": "¿Cómo te fue en la demo del producto esta mañana? Quiero los números de latencia y el mayor riesgo que viste.",
+      "gloss": "Asking how the product demo this morning went, and specifically requesting the latency numbers and the biggest risk you saw.",
+      "suggestions": [
+        "latencia por métrica, p95, mayor riesgo",
+        "demo de hoy, cifras comparativas, punto crítico"
+      ],
+      "firstTokenMs": 1526,
+      "totalMs": 1988,
+      "errors": []
+    },
+    {
+      "id": "ja-short-phrases",
+      "lang": "ja",
+      "size": "short",
+      "replyStyle": "phrases",
+      "ok": true,
+      "sttChars": 42,
+      "sttPreview": "今朝の製品デモはどうでしたか。 特に0.4の数値と1番大きなリスクを教えてください。",
+      "gloss": "How was this morning’s product demo? Please tell me especially about the 0.4 figure and the biggest risk.",
+      "suggestions": [
+        "Ichiban ookina risk wa nani desu ka? (1番大きなリスクは何ですか？)"
+      ],
+      "firstTokenMs": 1051,
+      "totalMs": 1819,
+      "errors": []
+    },
+    {
+      "id": "ja-short-words",
+      "lang": "ja",
+      "size": "short",
+      "replyStyle": "words",
+      "ok": true,
+      "sttChars": 42,
+      "sttPreview": "今朝の製品デモはどうでしたか。 特に0.4の数値と1番大きなリスクを教えてください。",
+      "gloss": "How was this morning’s product demo? Please tell me especially about the 0.4 figure and the biggest risk.",
+      "suggestions": [
+        "Demo (デモ), 0.4 no shibyou (0.4の数値)",
+        "Risk (リスク), Saidai (最大), Houkoku (報告)"
+      ],
+      "firstTokenMs": 870,
+      "totalMs": 2371,
+      "errors": []
+    },
+    {
+      "id": "fr-short-phrases",
+      "lang": "fr",
+      "size": "short",
+      "replyStyle": "phrases",
+      "ok": true,
+      "sttChars": 111,
+      "sttPreview": "Comment s'est passée la démo produit ce matin? Je veux surtout les chiffres de latence et le plus grand risque.",
+      "gloss": "Asking how the product demo this morning went, especially wanting the latency figures and the biggest risk.",
+      "suggestions": [
+        "Je te fais le point sur la démo, la latence et le risque principal.",
+        "Précises-tu la latence maximale ou la latence moyenne ?"
+      ],
+      "firstTokenMs": 992,
+      "totalMs": 1457,
+      "errors": []
+    },
+    {
+      "id": "fr-short-words",
+      "lang": "fr",
+      "size": "short",
+      "replyStyle": "words",
+      "ok": true,
+      "sttChars": 111,
+      "sttPreview": "Comment s'est passée la démo produit ce matin? Je veux surtout les chiffres de latence et le plus grand risque.",
+      "gloss": "How did this morning’s product demo go? I mainly want the latency figures and the biggest risk.",
+      "suggestions": [
+        "chiffres de latence, plus grand risque, démo produit",
+        "point de blocage, mesure exacte, actions après démo"
+      ],
+      "firstTokenMs": 762,
+      "totalMs": 970,
+      "errors": []
+    },
+    {
+      "id": "de-short-phrases",
+      "lang": "de",
+      "size": "short",
+      "replyStyle": "phrases",
+      "ok": true,
+      "sttChars": 100,
+      "sttPreview": "Wie lief die Produktdemo heute Morgen? Ich brauche vor allem die Latenzzahlen und das größte Risiko.",
+      "gloss": "How did this morning’s product demo go? I mainly need the latency figures and the biggest risk.",
+      "suggestions": [
+        "Soll ich zuerst die gemessenen Latenzzahlen oder das Hauptrisiko nennen?",
+        "Brauchen Sie beide Punkte für die Entscheidung heute?"
+      ],
+      "firstTokenMs": 960,
+      "totalMs": 1438,
+      "errors": []
+    },
+    {
+      "id": "de-short-words",
+      "lang": "de",
+      "size": "short",
+      "replyStyle": "words",
+      "ok": true,
+      "sttChars": 100,
+      "sttPreview": "Wie lief die Produktdemo heute Morgen? Ich brauche vor allem die Latenzzahlen und das größte Risiko.",
+      "gloss": "How did this morning’s product demo go? Above all, I need the latency figures and the biggest risk.",
+      "suggestions": [
+        "Latenzzahlen, größtes Risiko, messbarer Vorher-nachher-Vergleich",
+        "Verzögerungen, Ausfallrisiko, realistischer Testumfang"
+      ],
+      "firstTokenMs": 981,
+      "totalMs": 1387,
+      "errors": []
+    },
+    {
+      "id": "en-medium-phrases",
+      "lang": "en",
+      "size": "medium",
+      "replyStyle": "phrases",
+      "ok": true,
+      "sttChars": 256,
+      "sttPreview": "After the morning demo, the client asked about Bluetooth stability under load and whether we can ship a Friday build. Th",
+      "gloss": "Después de la demo de la mañana, el cliente preguntó por la estabilidad del Bluetooth bajo carga y si podemos entregar una compilación el viernes. También quier",
+      "suggestions": [
+        "Should we frame the Friday build as conditional?",
+        "Can we separate user flow from raw latency first?"
+      ],
+      "firstTokenMs": 1090,
+      "totalMs": 1915,
+      "errors": []
+    },
+    {
+      "id": "en-medium-words",
+      "lang": "en",
+      "size": "medium",
+      "replyStyle": "words",
+      "ok": true,
+      "sttChars": 256,
+      "sttPreview": "After the morning demo, the client asked about Bluetooth stability under load and whether we can ship a Friday build. Th",
+      "gloss": "Después de la demo de la mañana, el cliente preguntó por la estabilidad del Bluetooth bajo carga y si podemos entregar una versión el viernes. También quieren u",
+      "suggestions": [
+        "Bluetooth load test, Friday criteria, fallback date",
+        "user flow walkthrough, raw latency, firmware review"
+      ],
+      "firstTokenMs": 1066,
+      "totalMs": 1923,
+      "errors": []
+    },
+    {
+      "id": "es-medium-phrases",
+      "lang": "es",
+      "size": "medium",
+      "replyStyle": "phrases",
+      "ok": true,
+      "sttChars": 286,
+      "sttPreview": "Después de la demo de la mañana, el cliente preguntó por la estabilidad de bluetooth bajo carga y si podemos enviar un V",
+      "gloss": "After the morning demo, the client asked about Bluetooth stability under load and whether we can send a VO on Friday. They also want an alternative date if the ",
+      "suggestions": [
+        "¿Preparamos primero el VO o la fecha alternativa?",
+        "¿Enfocamos el recorrido en fallos o en latencia?"
+      ],
+      "firstTokenMs": 818,
+      "totalMs": 1225,
+      "errors": []
+    },
+    {
+      "id": "es-medium-words",
+      "lang": "es",
+      "size": "medium",
+      "replyStyle": "words",
+      "ok": true,
+      "sttChars": 286,
+      "sttPreview": "Después de la demo de la mañana, el cliente preguntó por la estabilidad de bluetooth bajo carga y si podemos enviar un V",
+      "gloss": "After the morning demo, the client asked about Bluetooth stability under load and whether we can send a VO on Friday. They also want an alternative date in case",
+      "suggestions": [
+        "estabilidad Bluetooth, carga, VO del viernes",
+        "fecha alternativa, revisión firmware, flujo y latencia"
+      ],
+      "firstTokenMs": 1651,
+      "totalMs": 2071,
+      "errors": []
+    },
+    {
+      "id": "ja-medium-phrases",
+      "lang": "ja",
+      "size": "medium",
+      "replyStyle": "phrases",
+      "ok": true,
+      "sttChars": 106,
+      "sttPreview": "今朝のデモの後、クライアントは不可時のBluetoothの安定性と、金曜日にビルドを出せるかを聞いてきました。 ファームウェア審査が遅れた場合の代替日程と、ユーザーフローとレーテンシ数値の短い説明も求めています。",
+      "gloss": "After this morning’s demo, the client asked about Bluetooth stability when the device is unavailable, and whether the build can be released on Friday. They also",
+      "suggestions": [
+        "Build schedule to kangaete mimasu ka? (ビルド日程を考えますか？)",
+        "Latency no bunyo wo kangaemasu ka? (レイテンシの数字を考えますか？)"
+      ],
+      "firstTokenMs": 1063,
+      "totalMs": 3943,
+      "errors": []
+    },
+    {
+      "id": "ja-medium-words",
+      "lang": "ja",
+      "size": "medium",
+      "replyStyle": "words",
+      "ok": true,
+      "sttChars": 106,
+      "sttPreview": "今朝のデモの後、クライアントは不可時のBluetoothの安定性と、金曜日にビルドを出せるかを聞いてきました。 ファームウェア審査が遅れた場合の代替日程と、ユーザーフローとレーテンシ数値の短い説明も求めています。",
+      "gloss": "After this morning’s demo, the client asked about Bluetooth stability when the device is unavailable and whether a build can be released on Friday. They also re",
+      "suggestions": [
+        "Latency (レイテンシ), User flow (ユーザーフロー)"
+      ],
+      "firstTokenMs": 1022,
+      "totalMs": 1997,
+      "errors": []
+    },
+    {
+      "id": "en-long-phrases",
+      "lang": "en",
+      "size": "long",
+      "replyStyle": "phrases",
+      "ok": true,
+      "sttChars": 639,
+      "sttPreview": "Thanks for joining. We measured latency across three scenarios on the glasses prototype this morning. In the quiet room ",
+      "gloss": "Gracias por acompañarme. Esta mañana medimos la latencia en tres escenarios en el prototipo de las gafas. En la sala tranquila nos mantuvimos alrededor de cient",
+      "suggestions": [
+        "We should start with the user flow, then explain the lobby delays.",
+        "Let’s define the backup date only after the silicon review."
+      ],
+      "firstTokenMs": 952,
+      "totalMs": 2119,
+      "errors": []
+    },
+    {
+      "id": "ja-long-phrases",
+      "lang": "ja",
+      "size": "long",
+      "replyStyle": "phrases",
+      "ok": true,
+      "sttChars": 300,
+      "sttPreview": "ご参加ありがとうございます。 今朝、グラスの試作機で3つのシナリオの0点子を測りました。 静かな部屋ではエンドツーエンドで約180ミリ秒でしたが、混雑したロビーではBluetoothのパケットロスで工知提案が遅れました。 クライアントはヘッ",
+      "gloss": "Thank you for participating. This morning, I measured zero-shot latency for three scenarios with a prototype glasses device. In a quiet room, end-to-end latency",
+      "suggestions": [
+        "Raienchi wo mazu dasu hō ga ii kai? (レイテンシを先に出す方がいいか？)"
+      ],
+      "firstTokenMs": 1135,
+      "totalMs": 2519,
+      "errors": []
+    }
+  ]
+}

@@ -1,50 +1,86 @@
-# DoraHacks submission — copy/paste text
+# DoraHacks BUIDL — copy/paste text
 
-## Name
-Parley
+## Fields
 
-## Tagline
-Your G2 shows what they said and two replies to say out loud, then sends the summary to your Telegram.
+- **BUIDL name:** Parley X Even Realities G2
+- **Tagline:** Your G2 shows what they said and two replies you can say out loud, then sends the summary to your Telegram.
+- **Track:** Messaging & News (Telegram)
+- **Special prize:** Best Telegram Integration
+- **Tags:** Even Realities, G2, Smart Glasses, Telegram, AI Agents, Speech-to-Text, Language Learning, Accessibility
+- **Links:**
+  - Live demo (no sign-up, no code): https://parley-g2.vercel.app
+  - GitHub: https://github.com/altaga/Parley
+  - Telegram bot: https://t.me/parleyg2bot
+  - Video: *(add the YouTube link)*
+- **Attachment:** `out.ehpk` (G2 build that connects to the live backend, no access code)
 
-## Tracks
-- Main track: **Messaging & News** (Telegram)
-- Special prize: **Best Telegram Integration**
+---
 
-## Links
-- Live demo, no sign-up: https://parley-g2.vercel.app
-- Repository: https://github.com/altaga/Parley
-- G2 build: `out.ehpk` (attached)
+## Details (paste into the Details tab; it renders Markdown)
 
-## Description
+<p align="center"><img src="https://raw.githubusercontent.com/altaga/Parley/main/assets/parley-logo.png" width="120" alt="Parley logo"></p>
 
-**Problem.** Talking to someone in a language you only half speak means one of three things: freezing, mumbling, or staring at a translator on your phone. Each of them breaks eye contact and the flow of the conversation. Conferences are worse: you lose the thread of a talk while you look things up. Afterwards, the names, companies and promises you heard are gone.
+**Parley turns Even Realities G2 into a quiet language copilot.** While someone talks to you, the glasses show what they said, a short gloss in your language and **two replies you can say out loud right now**, matched to your level. One tap at the end sends an **AI briefing to your Telegram**: who you met, their role and company, what was agreed, and a follow-up draft. Telegram also writes back: your talk notes and event context arrive on the glasses from the bot.
 
-**Who it's for.** People who already know some of a language and need to use it for real:
-- founders and engineers at international events;
-- expats and travelers;
-- anyone presenting or networking in their second or third language.
+> **Judges:** open **https://parley-g2.vercel.app** on a phone. It starts straight away. Tap a sample line, then **Summary → TG** and press **Start** in @parleyg2bot to get the briefing in your own chat.
 
-**How it works.** Parley turns G2 into a quiet copilot.
-- **Live Chat:** you hear your partner, and the glasses show a short gloss in your language plus **two replies you can say out loud**, matched to your level (A2–C1) and the setting (networking, technical, executive, travel…). Tap to refresh, up to summarize, down to clear.
-- **Conference:** sentence-by-sentence translation of a talk, then takeaways and questions to ask.
-- **Teleprompter:** your talk notes as a smooth reading head. You can send them from Telegram with `/cue`.
-- **Coach:** translates what people say and explains idioms and jargon in two short tips.
+### The problem
 
-**Read and write with Telegram.**
-- **Write:** one tap sends an AI session briefing to *your own* Telegram chat. It lists who you met, their role and company, dates, action items, key terms and a follow-up draft. Linking takes one tap on Start in @parleyg2bot.
-- **Read:** send `/cue`, `/context`, `/phrase`, `/scenario` or `/level` to the bot, and Parley pulls it onto the glasses. Talk notes and event context arrive without opening the phone. Inbound commands are accepted only from the owner's chat.
+People who *partly* speak a language understand more than they can say. The EF English Proficiency Index 2025 (123 countries, 2.2M test takers) finds **speaking is the weakest skill in more than half of the countries** it measures. Translator apps answer *"what did they say?"*, but they make you look down at a phone and break eye contact. In a live conversation the hard question is ***"what do I say back, right now?"*** At conferences the names, companies and promises you heard are gone by evening.
 
-**Tech.**
-- **App:** an Even Hub SDK WebView with HUD layouts fitted to 576×288 using `pretext`, fully usable with up, down, tap and double-tap.
-- **Speech and AI:** Deepgram Nova-3 transcribes and MiniMax-M3 streams the replies and summaries.
-- **Keys:** all keys stay server-side in Vercel functions; the `.ehpk` ships none.
-- **Voice filter:** a self-voice filter (level-normalized voiceprint plus pitch) drops your own speech, so Parley only coaches you on what your partner says.
-- **Quality:** 61 automated tests.
+### What Parley does
 
-**Business potential and safety.**
-- **Market:** language learners, international teams and event-goers. A natural fit for subscriptions.
-- **Privacy:** no audio is stored; the summary goes only to the chat the user links.
-- **Safety by design:** every AI suggestion is a reply *you* choose to say, and the prompts forbid inventing facts about the wearer.
+<img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/hud-live-chat.png" width="560" alt="Live Chat on G2">
+
+**Live Chat:** the partner's line, a gloss and 2 speakable replies with romaji. This is a real capture from the official Even Hub simulator, answered by Deepgram + MiniMax.
+
+<img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/hud-conference.png" width="560" alt="Conference translation on G2">
+
+**Conference:** a talk translated sentence by sentence, in order, with key terms.
+
+<img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/hud-conference-takeaways.png" width="560" alt="Conference takeaways on G2">
+
+**Takeaways & Q&A:** one tap turns the talk into takeaways and a question to ask. Up/down sends them to Telegram.
+
+<img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/hud-teleprompter.png" width="560" alt="Presenter cues on G2">
+
+**Presenter:** your current and next cue. Audience questions get 2 answers in their language. Cues can come from Telegram with `/cue`.
+
+<img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/hud-coach.png" width="560" alt="Coach tips on G2">
+
+**Coach:** a translation plus 2 short tips on the idioms and rare words worth learning.
+
+Everything is driven with the four G2 inputs, **up / down / tap / double-tap**, including the 10-question level test and both Telegram directions.
+
+### Telegram: read and write
+
+- **Write (G2 → Telegram):** session briefings, saved phrases, conference takeaways and Coach cards. A viewer links **their own chat** with one tap on Start. The server signs that link (HMAC), so the bot can never be pointed at a chat that did not press Start.
+- **Read (Telegram → G2):** `/cue`, `/context`, `/phrase`, `/scenario`, `/level`, `/clearcues`. Accepted **only from the owner's chat**, so strangers cannot write onto your display.
+
+### How it is built
+
+<img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/architecture.png" width="760" alt="Parley architecture">
+
+- **G2 app:** Even Hub SDK 0.0.16 with HUD text fitted by `@evenrealities/pretext`.
+  - A serial BLE queue, and HUD updates coalesced every 140 ms.
+  - The packaged `.ehpk` cuts speech with a voice-activity detector and calls the backend over HTTPS. **It ships no API keys.**
+- **Backend:** Vercel functions call **Deepgram Nova-3** (speech-to-text), **MiniMax-M3** (streamed gloss, replies and summaries) and the **Telegram Bot API**. A local Express + WebSocket server streams interim transcripts for the official simulator.
+- **Measured:** across 18 real speech cases in 5 languages, all 18 passed. MiniMax's median first token is **1.06 s** and the median full reply **1.95 s**. 61 automated tests.
+- **Your own voice is filtered out:** the web demo enrolls your voice once, then drops it (level-normalized voiceprint plus pitch, 0.8 s windows), so Parley only coaches you on your partner.
+
+<img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/web-live-chat-mobile.png" width="300" alt="Live demo on a phone">
+
+*The live demo on a phone. A real Spanish networking line, answered in 721 ms.*
+
+### Honest status
+
+- Verified in the official simulator, in a desktop browser and on the production demo.
+- **Not yet tested on physical G2 glasses.**
+- The packaged build replies after the speaker pauses (~1.2 s), because it uses REST. The local server path streams word by word.
+
+Everything else, from setup to security choices to the full benchmark, is in the GitHub README: https://github.com/altaga/Parley
+
+---
 
 ## Feature requests (optional, max 5)
 
