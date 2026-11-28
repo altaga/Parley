@@ -32,7 +32,7 @@ The last two steps connect the glasses to Telegram, in both directions:
 
 <p align="center"><img src="docs/images/telegram-briefings.png" alt="Two Parley briefings in Telegram: a Conference summary with people and key terms, and a Coach summary with action items" width="480"/><br/><sub><b>Step 3, real briefings from @parleyg2bot</b>, sent on Nov 26 from two short test sessions (Japanese → English).</sub></p>
 
-Each briefing lists a summary, the people with their roles and companies, action items as checkboxes and key terms. Section 4.2 covers how any viewer links their own chat and why only the owner can write to the display.
+Each briefing lists a summary, the people with their roles and companies, action items as checkboxes and key terms. It ends with a **follow-up message for the person you met**, sent as a tap-to-copy block, so replying to them takes one copy and one paste. Section 4.2 covers how any viewer links their own chat and why only the owner can write to the display.
 
 ## Controls in 30 seconds
 
@@ -62,13 +62,13 @@ Each line below is a checkable fact, with the place to check it.
 
 - **G2 app** `com.parley.g2`, built on Even Hub SDK `0.0.16` and `@evenrealities/pretext`. File: [parley.ehpk, release v0.2.0](https://github.com/altaga/Parley/releases/latest/download/parley.ehpk).
 - **Demo page** https://parley-g2.vercel.app, which renders the same 576×288 HUD in a browser.
-- **One hosted backend** (`api/` on Vercel) serves both. It holds all provider keys; the `.ehpk` contains none.
+- **One hosted backend** (`api/` on Vercel) serves both. It holds all provider keys; the `.ehpk` contains none. [`/api/health`](https://parley-g2.vercel.app/api/health) reports the providers and `"accessCode": "not_required"` while the public demo is open.
 - **Track integration:** Telegram Bot API, in [`server/src/providers/telegram.ts`](server/src/providers/telegram.ts) and [`api/telegram.ts`](api/telegram.ts).
 
 ### Read and write on G2
 
 - **Read:** the HUD shows the partner's transcribed line, a gloss in the user's language and **2 reply drafts**. **6 Telegram commands** (`/cue`, `/context`, `/phrase`, `/scenario`, `/level`, `/clearcues`) change what the HUD shows.
-- **Write:** the user answers **by voice**, reading a drafted reply aloud. Sending to Telegram takes **one gesture** on the demo page (*up*), on the glasses' Coach screen (*up*) and on Takeaways (*up/down*). In the glasses' Live Chat it is the last menu line plus *tap*. There are **5 card types**: session briefing, saved phrase, conference takeaways, Coach card and session note.
+- **Write:** the user answers **by voice**, reading a drafted reply aloud. The Telegram briefing ends with a **follow-up message for the person met**, as a tap-to-copy block. Sending to Telegram takes **one gesture** on the demo page (*up*), on the glasses' Coach screen (*up*) and on Takeaways (*up/down*). In the glasses' Live Chat it is the last menu line plus *tap*. There are **5 card types**: session briefing, saved phrase, conference takeaways, Coach card and session note.
 - **Input:** the **4 G2 gestures** reach all **7 HUD screens**: Home, Scenario picker, Level test, Live Chat, Conference (Live and Takeaways views), Presenter and Coach. Layouts are in [`app/src/hud/layouts.ts`](app/src/hud/layouts.ts).
 
 ### AI, speed and tests

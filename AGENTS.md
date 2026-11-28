@@ -90,7 +90,7 @@ Responsibilities:
 | Vercel | `POST /api/coach` | NDJSON stream of `ServerWsEvent` objects |
 | Vercel | `POST /api/takeaways` | Conference takeaways and questions |
 | Vercel | `GET /api/telegram`, `POST /api/telegram {action: 'send' \| 'briefing' \| 'sync', link?}`, `POST /api/telegram?op=link {nonce}` | Status; card kinds `phrase`, `takeaways`, `bridge`, `session_note`, `briefing`; viewer pairing |
-| Vercel | `GET /api/health` | Public; providers, `auth`, `transport: 'rest'` |
+| Vercel | `GET /api/health` | Public; providers, `auth: 'required'` (every route needs a session token), `accessCode: 'not_required' \| 'required'`, `signIn: 'anonymous' \| 'access_code'`, `transport: 'rest'`. Shipped builds read `auth`; do not change its meaning |
 | Express | `GET /health`, `POST /api/auth/session`, `POST /api/stt`, `GET/POST /api/phrasebook`, `GET /api/telegram/status`, `POST /api/telegram/send`, `POST /api/telegram/briefing`, `POST /api/telegram/sync`, WS `/ws/session` | Local backend |
 
 ### 4.4 Telegram command vocabulary
@@ -189,12 +189,13 @@ The organizers' published criteria are listed below with the facts and files tha
 8. Trusting the README over `protocol.ts` for message shapes.
 9. Using `verify-simulator.mjs` screenshots as evidence instead of `e2e-simulator.mjs` (section 6).
 10. Describing the entry as "AI Assistants & Work".
+11. Setting `/api/health` `auth` to `'open'` on Vercel: the shipped `.ehpk` then skips the anonymous sign-in and every call returns `403`. Report the public mode through `accessCode` / `signIn` instead.
 
 ---
 
 ## 11. Quick verification checklist
 
-1. `GET https://parley-g2.vercel.app/api/health` returns the configured providers and `transport: "rest"`.
+1. `GET https://parley-g2.vercel.app/api/health` returns the configured providers, `accessCode: "not_required"` and `signIn: "anonymous"` during judging, and `transport: "rest"`.
 2. `POST https://parley-g2.vercel.app/api/telegram?op=link` with a malformed nonce returns `400`.
 3. `npm run verify` passes (typecheck, 61 tests, builds).
 4. With the simulator running, `npm run e2e` captures `artifacts-sim/e2e-*.png` with non-empty HUD text.

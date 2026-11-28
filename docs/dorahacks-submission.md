@@ -50,7 +50,7 @@ The partner's Japanese line sits on top with its English gloss. Below are two re
 
 <img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/telegram-briefings.png" width="420" alt="Parley briefings in Telegram">
 
-Each one lists who spoke, their role, the action items and the key terms. Telegram also talks back: `/cue`, `/context`, `/phrase`, `/scenario` and `/level` put your notes and event context on the HUD. Only the owner's chat is accepted, so nobody else can write onto your display.
+Each one lists who spoke, their role, the action items and the key terms, and ends with a follow-up message for the person you met, ready to copy with one tap. Telegram also talks back: `/cue`, `/context`, `/phrase`, `/scenario` and `/level` put your notes and event context on the HUD. Only the owner's chat is accepted, so nobody else can write onto your display.
 
 ### More than one moment
 
