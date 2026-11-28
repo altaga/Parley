@@ -3,7 +3,7 @@
 ## Fields
 
 - **BUIDL name:** Parley X Even Realities G2
-- **Tagline:** A heads-up language copilot for Even Realities G2: what they said, two replies you can say out loud, and the summary in your Telegram.
+- **Tagline:** Read what they said and two replies on your G2, answer out loud, and get the follow-up in Telegram with one gesture.
 - **Track:** Messaging & News (Telegram)
 - **Special prize:** Best Telegram Integration
 - **Tags:** Even Realities, G2, Even Hub, Smart Glasses, Telegram Bot, AI Agents, Speech-to-Text, Language Learning
@@ -20,9 +20,9 @@
 
 <p align="center"><img src="https://raw.githubusercontent.com/altaga/Parley/main/assets/parley-logo.png" width="120" alt="Parley logo"></p>
 
-**Parley is a heads-up language copilot built for Even Realities G2.** When someone speaks to you in a language you only half know, the glasses show what they said and **two replies you can say out loud**, matched to your level. When the conversation ends, **@parleyg2bot sends the briefing to your Telegram**: the people, their roles and companies, and what was agreed.
+**Parley is a language copilot for Even Realities G2 that carries every conversation into Telegram.** When someone speaks to you in a language you only half know, the glasses show what they said, what it means and **two replies you can say out loud**, matched to your level. **One gesture** then sends a briefing to Telegram (the people, their roles and companies, what was agreed) with a **follow-up message ready to send to the person you met**.
 
-**Read:** what they said, its meaning and 2 drafted replies. **Write:** say a draft out loud, and one gesture sends the briefing to Telegram. **Telegram writes back:** talk notes sent to the bot appear on the glasses.
+**Read on G2:** what they said, its meaning and 2 drafted replies. **Write, three ways:** say a draft out loud; send the briefing to Telegram with one gesture; send the follow-up to the person you met from Telegram's share sheet. **Telegram writes back:** talk notes sent to the bot appear on the glasses.
 
 > 🌐 **Demo page (any browser, no glasses):** https://parley-g2.vercel.app
 >

@@ -2,7 +2,7 @@
 
 # Parley: speak a language you only half know, with your eyes up
 
-**Parley is a language copilot for Even Realities G2.** While someone talks to you, the glasses show what they said, a short gloss in your language and **two replies you can say out loud right now**, matched to your level. When the conversation ends, **one gesture sends an AI briefing to your Telegram**: who you met, their role and company, what was agreed and a follow-up draft.
+**Parley is a language copilot for Even Realities G2 that carries every conversation into Telegram.** While someone speaks to you in a language you only half know, the glasses show what they said, what it means and **two replies you can say out loud**, matched to your level. **One gesture** then sends a briefing to Telegram (who you met, their role and company, what was agreed) with a **follow-up message ready to send to the person you met** from Telegram's share sheet.
 
 > [!IMPORTANT]
 > **Two ways to try Parley. Neither needs a sign-up, an access code or an API key.**
@@ -17,7 +17,7 @@ Track: **Messaging & News**, plus the **Best Telegram Integration** prize. **Fre
 
 ## Read and write in one loop
 
-**Read:** what the other person said, its meaning in your language, and **2 drafted replies**. **Write:** you say a drafted reply out loud, and **one gesture sends the briefing to Telegram**. **Telegram writes back:** talk notes you send the bot appear on the glasses.
+**Read on G2:** what the other person said, its meaning in your language, and **2 drafted replies**. **Write, three ways:** say a drafted reply out loud; send the briefing to Telegram with **one gesture**; send the follow-up to the person you met from Telegram. **Telegram writes back:** talk notes you send the bot appear on the glasses.
 
 The loop has four steps. The first two happen on the glasses while the conversation is going on:
 1. **The partner speaks.** Deepgram transcribes the line.
@@ -33,6 +33,15 @@ The last two steps connect the glasses to Telegram, in both directions:
 <p align="center"><img src="docs/images/telegram-briefings.png" alt="Two Parley briefings in Telegram: a Conference summary with people and key terms, and a Coach summary with action items" width="480"/><br/><sub><b>Step 3, real briefings from @parleyg2bot</b>, sent on Nov 26 from two short test sessions (Japanese → English).</sub></p>
 
 Each briefing lists a summary, the people with their roles and companies, action items as checkboxes and key terms. It ends with a **follow-up message for the person you met** and two buttons: **Send follow-up** opens Telegram's share sheet with that message filled in, so you pick the person and send it; **Copy follow-up** copies it. Section 4.2 covers how any viewer links their own chat and why only the owner can write to the display.
+
+## How Parley uses Telegram (Messaging & News track)
+
+The track asks teams to take a service people already use every day, starting with Telegram, and make it work on G2. Parley uses Telegram as the place where a conversation **continues after it ends**, and as a channel **into** the glasses while it happens:
+
+- **Out of the conversation:** one gesture on G2 sends a structured briefing to Telegram. Its **Send follow-up** button opens Telegram's share sheet with a drafted message for the person you met.
+- **Into the glasses:** `/cue`, `/context`, `/phrase`, `/scenario` and `/level` sent to @parleyg2bot change what the HUD shows.
+- **Any judge's own chat:** one tap on **Start** links a chat with a server-signed link, so summaries arrive in the judge's Telegram, not the developer's.
+- **Privacy by scope:** Parley only sees the chat linked to its bot, never a personal inbox. Only the owner's chat can put text on the glasses.
 
 ## Controls in 30 seconds
 
@@ -68,7 +77,7 @@ Each line below is a checkable fact, with the place to check it.
 ### Read and write on G2
 
 - **Read:** the HUD shows the partner's transcribed line, a gloss in the user's language and **2 reply drafts**. **6 Telegram commands** (`/cue`, `/context`, `/phrase`, `/scenario`, `/level`, `/clearcues`) change what the HUD shows.
-- **Write:** the user answers **by voice**, reading a drafted reply aloud. **One gesture** sends to Telegram: *up* in Live Chat and Coach, *up/down* on Takeaways, the same on the glasses and the demo page. The briefing ends with a **follow-up message for the person met**, with a **Send follow-up** button that opens Telegram's share sheet to send it to them. There are **5 card types**: session briefing, saved phrase, conference takeaways, Coach card and session note.
+- **Write:** three targets. (1) The partner, **by voice**, reading a drafted reply aloud. (2) The user's Telegram, with **one gesture**: *up* in Live Chat and Coach, *up/down* on Takeaways, the same on the glasses and the demo page. (3) The person met, through the briefing's **Send follow-up** button, which opens Telegram's share sheet with the drafted message. There are **5 card types**: session briefing, saved phrase, conference takeaways, Coach card and session note.
 - **Input:** the **4 G2 gestures** reach all **7 HUD screens**: Home, Scenario picker, Level test, Live Chat, Conference (Live and Takeaways views), Presenter and Coach. Layouts are in [`app/src/hud/layouts.ts`](app/src/hud/layouts.ts).
 
 ### AI, speed and tests
@@ -91,15 +100,15 @@ The organizers publish five criteria. The table lists, for each one, the facts i
 
 | Criterion (weight) | Related facts | Where |
 | --- | --- | --- |
-| Usefulness on G2 (30%) | Conversation, talk, presenting and listening modes; 5 languages | Sections 1–4 |
-| Read and write (25%) | HUD shows line, gloss, 2 drafts; voice reply; one gesture to Telegram; 6 Telegram commands back | "Read and write in one loop"; section 4.2 |
+| Usefulness on G2 (30%) | Answer in another language without looking at a phone; conversation, talk, presenting and listening modes; 5 languages | Sections 1–4 |
+| Read and write (25%) | HUD shows line, gloss, 2 AI drafts; reply by voice; one gesture to Telegram; follow-up to the person met; 6 commands back to G2 | "Read and write in one loop"; "How Parley uses Telegram" |
 | Technical execution (20%) | 18/18 speech cases; 62 tests; BLE queue; fails closed | Section 5 |
 | UX for display and voice (15%) | 576×288 layouts with `pretext`; 7 screens on 4 gestures | Sections 2, 5.1 |
 | Business potential and safety (10%) | No database; no stored audio; owner-only display writes | Section 5.5 |
 
 File-level evidence for each row, including test names and contracts, is in [AGENTS.md](AGENTS.md) section 9.
 
-## 1. Thirty seconds
+## 1. The moment Parley is built for
 
 People who *partly* speak a language often understand the other person but cannot form an answer in the few seconds a conversation allows. The usual fixes all **break eye contact**: a translator app, a phone held between two people, or a pause to type.
 
@@ -152,9 +161,9 @@ Each mode answers a different moment, and each HUD name below is the label on th
 
 | Mode (HUD name) | The moment | What the glasses show | Inputs |
 | --- | --- | --- | --- |
-| **Live Chat** (Conversation Copilot) | Face-to-face talk | Their line, a gloss, **2 replies you can say** at your CEFR level (A2–C1) | Up/down pick · tap save, refresh or TG |
+| **Live Chat** (Conversation Copilot) | Face-to-face talk | Their line, a gloss, **2 replies you can say** at your CEFR level (A2–C1) | Tap new replies · up to Telegram · down clear |
 | **Conference** (Conference Prompter) | Listening to a talk | Translation **in order**, key terms, then **Takeaways & Q&A** | Tap takeaways · up/down to Telegram |
-| **Presenter** (Presenter Cue & Q&A) | You are presenting | Current and next cue; **2 answers** to audience questions | Up/down cue · double-tap up/down speed |
+| **Presenter** (Presenter Cue & Q&A) | You are presenting | Current and next cue; **2 answers** to audience questions | Up/down cue · tap audience Q&A |
 | **Coach** (Language Coach) | Listening to learn | A translation plus **2 short tips** on idioms and rare words | Tap refresh · up to Telegram |
 
 Around the modes sit **8 conversation scenarios** (Casual, Networking, Technical, Formal, Academic, Everyday/Travel, Debate, Empathic) plus a free-text event context. A **10-question adaptive level test** runs on the glasses and sets your level.
