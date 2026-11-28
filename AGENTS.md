@@ -170,7 +170,7 @@ The organizers' published criteria are listed below with the facts and files tha
 | Criterion (organizer weight) | Facts | Where to check |
 | --- | --- | --- |
 | Usefulness on G2 (30%) | Live conversation, talks, presenting and listening practice; replies drafted while the user keeps looking at the speaker; 5 languages | README sections 1–4; `app/src/domain/catalog.ts` |
-| Read and write (25%) | Read: partner line, gloss, 2 reply drafts; 6 Telegram commands change the HUD. Write: reply by voice from a draft; one input sends one of 5 Telegram card types | Section 4.4; `server/src/providers/telegram.ts`; `api/telegram.ts`; `docs/images/telegram-briefings.png` |
+| Read and write (25%) | Read: partner line, gloss, 2 reply drafts; 6 Telegram commands change the HUD. Write: reply by voice from a draft; one input sends one of 5 Telegram card types | AGENTS section 4.4; `server/src/providers/telegram.ts`; `api/telegram.ts`; `docs/images/telegram-briefings.png` |
 | Technical execution (20%) | Real providers end to end; 18/18 speech cases; 61 tests; serial BLE queue; 140 ms HUD coalescing; fails closed without keys | `docs/benchmarks/lang-matrix-2026-11-26.json`; `app/src/g2/`; `**/*.test.ts` |
 | UX for display and voice (15%) | 576×288 layouts fitted with `pretext`; 7 HUD screens reachable with 4 gestures; one event-capture container per page | `app/src/hud/layouts.ts`; invariants 3–5; `docs/images/hud-*.png` |
 | Business potential and safety (10%) | No database; audio not stored; last 10 turns kept in memory only; keys only in Vercel; owner-only display writes; signed viewer links; no money handled | Invariants 2, 6–12; section 6 |

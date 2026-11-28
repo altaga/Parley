@@ -66,9 +66,23 @@ Each line below is a checkable fact, with the place to check it.
 - **Who can write to the display:** only the owner's Telegram chat can put text on the glasses. A viewer's chat receives summaries only after pressing Start, through a server-signed link.
 - **Money:** Parley handles no money, payments or trading.
 
+### Judging criteria and where to check them
+
+The organizers publish five criteria. The table lists, for each one, the facts in this repository that relate to it; it does not score the entry.
+
+| Criterion (weight) | Related facts | Where |
+| --- | --- | --- |
+| Usefulness on G2 (30%) | Conversation, talk, presenting and listening modes; 5 languages | Sections 1–4 |
+| Read and write (25%) | HUD shows line, gloss, 2 drafts; 6 Telegram commands; voice reply; 5 card types | Section 4.2 |
+| Technical execution (20%) | 18/18 speech cases; 61 tests; BLE queue; fails closed | Section 5 |
+| UX for display and voice (15%) | 576×288 layouts with `pretext`; 7 screens on 4 gestures | Sections 2, 5.1 |
+| Business potential and safety (10%) | No database; no stored audio; owner-only display writes | Section 5.5 |
+
+File-level evidence for each row, including test names and contracts, is in [AGENTS.md](AGENTS.md) section 9.
+
 ## 1. Thirty seconds
 
-People who *partly* speak a language freeze in real conversations. The words exist somewhere in their head, but not in the two seconds they have to answer. The usual fixes all **break eye contact**: a translator app, a phone held between two people, or a pause to type.
+People who *partly* speak a language often understand the other person but cannot form an answer in the few seconds a conversation allows. The usual fixes all **break eye contact**: a translator app, a phone held between two people, or a pause to type.
 
 ```
 partner speaks ─► G2 mic ─► Deepgram Nova-3 ─► MiniMax-M3 ─► G2 HUD: their line + gloss + 2 replies you can say
@@ -76,9 +90,9 @@ partner speaks ─► G2 mic ─► Deepgram Nova-3 ─► MiniMax-M3 ─► G2 
 Telegram /cue /context /phrase ─► Parley ─► talk notes and event context on the glasses
 ```
 
-**The one-minute test.** After reading this, the sentence to repeat is *"Parley shows what the other person said and two things I can say back, on my glasses, and sends me the summary on Telegram."* The wrong sentence is *"Parley is a subtitle app"*. Subtitles only tell you what you heard; **Parley gives you the next thing to say.**
+**In one sentence:** Parley shows what the other person said and two things the wearer can say back, on the glasses, and sends the summary to Telegram. Unlike subtitles, which only show what was heard, it also **drafts the next thing to say**.
 
-## 2. Demo: what is actually running
+## 2. Demo captures
 
 Every image in this README is a **real capture** of this repository's code, not a mock-up. The HUD frames come from the **official `evenhub-simulator`** (`/api/screenshot/glasses`), fed with real Japanese speech and answered by the **real Deepgram + MiniMax backend**. They are shown on black because G2 lights only the green pixels.
 
@@ -103,7 +117,7 @@ Every screen above is driven with the four G2 inputs only: **up, down, tap and d
 
 The emulator is labeled as an emulator and calls the **same backend and the same providers** as the G2 build. It exists so that judges without glasses can drive every mode with the same four inputs.
 
-## 3. Why this matters
+## 3. The problem, with sources
 
 - **Speaking is the weak skill.** Across the 123 countries in the *EF English Proficiency Index 2025* (2.2 million test takers), speaking is the **weakest skill in more than half of them** [[1]](#references). People understand more than they can say, and that is the gap Parley fills.
 - **Audience size.** Ethnologue's data puts English at roughly **1.1 billion second-language speakers**, about three of every four English speakers [[2]](#references). The same half-fluent situation repeats for Spanish, Japanese, German and French.
@@ -113,7 +127,7 @@ Phone translators answer *"what did they say?"*. In a live conversation the hard
 
 ## 4. Features
 
-### 4.1 Four modes, built for a glance
+### 4.1 Four modes
 
 Each mode answers a different moment, and each HUD name below is the label on the glasses.
 
@@ -148,7 +162,7 @@ Each briefing has a summary, the people with their companies and roles, action i
 
 A forged or tampered chat link gets `409` and the app asks you to relink. **The bot can never be pointed at a chat that did not press Start.**
 
-### 4.3 Your own voice stays out of the way
+### 4.3 Filtering out the wearer's own voice
 
 Parley should not "help" you with your own words. The web emulator enrolls your voice from one sentence, then drops it on the way in:
 - **Level-normalized spectral print:** phone gain and volume do not change it.
