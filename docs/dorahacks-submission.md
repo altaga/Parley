@@ -19,70 +19,67 @@
 
 <p align="center"><img src="https://raw.githubusercontent.com/altaga/Parley/main/assets/parley-logo.png" width="120" alt="Parley logo"></p>
 
-**Parley is a heads-up language copilot built for Even Realities G2.** When someone speaks to you in a language you only half know, the glasses show what they said and **two replies you can say out loud**, matched to your level. When the conversation ends, **@parleyg2bot sends the briefing to your Telegram**: the people, their roles and companies, and what was agreed. **Telegram talks back too:** notes you send the bot appear on your glasses.
+**Parley is a heads-up language copilot built for Even Realities G2.** When someone speaks to you in a language you only half know, the glasses show what they said and **two replies you can say out loud**, matched to your level. When the conversation ends, **@parleyg2bot sends the briefing to your Telegram**: the people, their roles and companies, and what was agreed.
 
 > **Try it in one minute:** open **https://parley-g2.vercel.app** on a phone, tap a sample line, then **Summary → TG** and press **Start** in the bot.
 
 ### The gap
 
-Most people who study a language can understand far more than they can say. The EF English Proficiency Index 2025 measured 2.2 million adults in 123 countries and found that **speaking is the weakest skill in more than half of them**. Translator apps help you understand, but they make you look down at a phone in the middle of a conversation. What you really need in that moment is ***what to say back, right now, without breaking eye contact.***
+Most people who study a language understand far more than they can say. The EF English Proficiency Index 2025 measured 2.2 million adults in 123 countries and found that **speaking is the weakest skill in more than half of them**.
+
+Translator apps help you understand, but they make you look down at a phone in the middle of a conversation. What you need in that moment is ***what to say back, right now, without breaking eye contact.***
 
 ### Why G2 and Telegram
 
-**A display you can read without looking away is the only place that answer fits.** G2 puts two short lines in your field of view while you keep talking. Telegram is already where people keep in touch after an event, so it is where the follow-up belongs.
-
-Parley uses both directions of Telegram:
-- **Glasses → Telegram:** session briefings, saved phrases, conference takeaways and Coach cards go to your chat. Linking your chat is one tap on **Start**, and the link is signed by the server.
-- **Telegram → glasses:** send `/cue`, `/context`, `/phrase`, `/scenario` or `/level`, and your talk notes and event context arrive on the HUD. Only the owner's chat is accepted, so nobody else can write onto your display.
-
-<img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/telegram-briefings.png" width="420" alt="Parley briefings in Telegram">
-
-*Real briefings from @parleyg2bot: a summary, people with their roles, action items and key terms.*
-
-### On the glasses
-
-Real captures from the official Even Hub simulator, with real speech answered by Deepgram and MiniMax:
+**A display you can read without looking away is the only place that answer fits.** G2 puts two short lines in your field of view while you keep talking. Here is a real Live Chat turn, captured from the official Even Hub simulator with real speech answered by Deepgram and MiniMax:
 
 <img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/hud-live-chat.png" width="560" alt="Live Chat on G2">
 
-**Live Chat:** their line, a gloss, and two replies you can say, with romaji.
+The partner's Japanese line sits on top with its English gloss. Below are two replies, with romaji so you can read them aloud. Up and down pick one; a tap saves it or sends it to Telegram.
+
+**Telegram is where people already follow up after an event, so the briefing goes there.** A viewer links their own chat with one tap on Start, and the server signs that link. These are real briefings from the bot:
+
+<img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/telegram-briefings.png" width="420" alt="Parley briefings in Telegram">
+
+Each one lists who spoke, their role, the action items and the key terms. Telegram also talks back: `/cue`, `/context`, `/phrase`, `/scenario` and `/level` put your notes and event context on the HUD. Only the owner's chat is accepted, so nobody else can write onto your display.
+
+### More than one moment
+
+A conference is a different moment from a chat, so Parley switches modes. In **Conference**, a talk is translated sentence by sentence and in order:
 
 <img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/hud-conference.png" width="560" alt="Conference translation on G2">
 
-**Conference:** a talk translated sentence by sentence, in order.
+When the talk ends, one tap turns it into takeaways and a question to ask the speaker in their own language. Up or down sends them to Telegram.
 
 <img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/hud-conference-takeaways.png" width="560" alt="Conference takeaways on G2">
 
-**Takeaways & Q&A,** ready to send to Telegram.
+When you are the one on stage, **Presenter** shows your current and next cue. If someone asks a question, two answers appear in their language:
 
 <img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/hud-teleprompter.png" width="560" alt="Presenter cues on G2">
 
-**Presenter:** your next cue, and two answers when the audience asks.
+**Coach** is for learning while you listen. It translates and adds two short tips on the words worth keeping, like 縁結び and お守り here:
 
 <img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/hud-coach.png" width="560" alt="Coach tips on G2">
 
-**Coach:** a translation plus two tips on the words worth learning.
-
-Every screen, including the 10-question level test and both Telegram directions, works with **up / down / tap / double-tap**.
+Every screen, including a 10-question level test, works with the four G2 inputs: up, down, tap and double-tap.
 
 ### How it fits together
 
+The glasses app is built on the **Even Hub SDK** with **pretext** text fitting. Speech goes to **Deepgram Nova-3**, replies and briefings come from **MiniMax-M3**, and messages go through the **Telegram Bot API**:
+
 <img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/architecture.png" width="760" alt="Parley architecture">
 
-- **Glasses:** **Even Hub SDK** and **pretext** for the 576×288 HUD.
-- **Speech and replies:** **Deepgram Nova-3** transcribes; **MiniMax-M3** writes the replies and briefings.
-- **Messaging:** the **Telegram Bot API**.
-- **Keys:** they stay in serverless functions; the `.ehpk` carries none.
+All provider keys stay in serverless functions; the `.ehpk` carries none. The same provider code serves the G2 build, the web demo and the local simulator backend.
 
 ### Evidence it runs
 
 - **18 of 18** real speech cases in 5 languages passed end to end. MiniMax's median first token is **1.06 s** and the median full reply **1.95 s**.
 - **61** automated tests pass.
-- The public demo answers on a phone in under a second (721 ms measured):
+- The public demo answers on a phone in **721 ms**:
 
 <img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/web-live-chat-mobile.png" width="300" alt="Live demo on a phone">
 
-**Not yet tested on physical G2 glasses.** All results above come from the official simulator, a browser and the production backend.
+That capture is a Spanish networking line on the production backend. **Parley is not yet tested on physical G2 glasses:** the results above come from the official simulator, a browser and production.
 
 Full technical detail, measurements and security choices: https://github.com/altaga/Parley
 

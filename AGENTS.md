@@ -1,41 +1,206 @@
-# Parley — Workspace Guide
+# AGENTS.md - Parley agent playbook
 
-Real-time *heads-up* communication copilot for **Even Realities G2** smart glasses, built on `@evenrealities/even_hub_sdk@^0.0.16`, `@evenrealities/pretext@^0.1.4`, Express, WebSocket streaming (`/ws/session`), and bidirectional **Telegram Bot** sync (`AI Assistants & Work` + `Best Telegram Integration`).
+> **Audience:** AI agents that review, evaluate or work on this repository: coding agents (Claude Code, Cursor, Codex) and agents used by contest judges. Humans should read [README.md](README.md).
+> **Status:** hackathon build for Heads Up: Even Realities Hackathon (Nov 23–29, 2026). Verified in the official simulator, a desktop browser and on the production backend. **Not verified on physical G2 hardware.**
 
-## Workspace Layout
+Read this file first. Then load the official Even Hub skills in [`.agents/skills/`](.agents/skills/) before changing anything under `app/`.
 
-- `app/` — Official Even Hub G2 WebView + HUD (`@evenrealities/even_hub_sdk@^0.0.16`, `@evenrealities/pretext@^0.1.4`)
-  - `app/app.json` — Even Hub manifest (`com.parley.g2`, `min_sdk_version: "0.0.16"`, `g2-microphone`, `phone-microphone`)
-  - `app/src/domain/catalog.ts` — 4 modes (`conversation`, `conference`, `presenter`, `bridge`/Coach translate+tips), 8 scenarios + `custom`, CEFR levels `A2–C1`, language pairs, and adaptive 10-question test
-  - `app/src/g2/` — `G2BridgeClient` (serial BLE queue + timeout), `G2RenderScheduler` (140 ms `textContainerUpgrade` coalescing), `textFit.ts` (`@evenrealities/pretext`), protobuf normalizer (`normalizeEvenHubEvent`), PCM->WAV encoder, and background persistence
-  - `app/src/hud/layouts.ts` — 576x288 monochrome layouts fully operable with `up`/`down`/`click`/`double_click`, including G2-triggered Telegram Read & Write actions
-  - `app/src/appController.ts` & `app/src/ui/companion.ts` — unified state machine and DOM-only companion UI (zero `innerHTML`)
-  - `app/src/devFeed.ts` — dev-only speech feeder for the official simulator (`?feed=<lang>&native=<lang>`)
-- `server/` — Zero-Trust Express + WebSocket proxy backend (`PORT=8787`)
-  - `server/src/config.ts` — Deepgram Nova-3 + MiniMax-M3 + Telegram Bot runtime configuration without exposing secrets
-  - `server/src/providers/stt.ts` — Deepgram Nova-3 WebSocket streaming + WAV REST transcription (fails closed if key missing)
-  - `server/src/providers/coach.ts` — MiniMax-M3 Anthropic-compatible SSE streaming (`thinking: disabled`), Japanese 3-stream hedging, `isCleanTargetText` filter, `AbortController` cancellation
-  - `server/src/providers/telegram.ts` — Bidirectional Telegram Bot integration (`/cue`, `/context`, `/phrase`, `/scenario`, `/clearcues` inbound sync filtered strictly by `TELEGRAM_CHAT_ID`; outbound phrasebook/takeaways/bridge cards)
-  - `server/src/ws/sessionServer.ts` — `/ws/session` orchestrator with `Origin` validation, rate limit, ordered conference queue, and immediate teardown
-  - `server/src/lib/safeFetch.ts` & `server/src/middleware/` — SSRF allowlist, exact CORS + `Vary: Origin`, `Sec-Fetch-Site`, `RateLimit`, BOPLA allowlist, `REC-API-18` token-free telemetry
-- `web-emulator/` + `api/` — Phone-friendly G2 Web Emulator (clearly labeled `EMULATOR`) + Vercel Serverless BFF functions reusing `server/src/`
-- `scripts/` — `dev.mjs`, `verify-simulator.mjs`, `e2e-simulator.mjs`
-- `.agents/skills/` — 13 official skills from `even-realities/everything-evenhub`
+---
 
-## Commands
+## 1. Repository map
 
-- `npm run dev` — starts `server` (`:8787`) and `app` (`:5173`) with `/api`, `/health`, and `/ws` proxied
-- `npm run sim` / `npm run sim:auto` — opens official `evenhub-simulator`
-- `npm run sim:verify` — verifies all 8 HUD screens on a live official simulator
-- `npm run e2e` — runs live E2E against official simulator (`devFeed` + real Deepgram/MiniMax backend)
-- `npm run verify` — runs `typecheck`, `test`, and `build` across `app` and `server`
-- `npm run pack` — builds and packages `app/out.ehpk`
+| Path | Role |
+| --- | --- |
+| [`app/`](app/) | Even Hub G2 WebView, packaged as `out.ehpk` (`com.parley.g2`, `min_sdk_version: "0.0.16"`, permissions `g2-microphone`, `phone-microphone`, network whitelist `https://parley-g2.vercel.app`) |
+| [`app/src/hud/layouts.ts`](app/src/hud/layouts.ts) | All 576×288 HUD screens and gesture maps (`up`, `down`, `click`, `double_click`) |
+| [`app/src/g2/`](app/src/g2/) | `G2BridgeClient` (serial BLE queue + timeout), `G2RenderScheduler` (140 ms `textContainerUpgrade` coalescing), `textFit.ts` (`@evenrealities/pretext`), `normalizeEvenHubEvent`, PCM→WAV |
+| [`app/src/appController.ts`](app/src/appController.ts), [`app/src/ui/companion.ts`](app/src/ui/companion.ts) | State machine and DOM-only phone companion UI (no `innerHTML`) |
+| [`app/src/lib/restSession.ts`](app/src/lib/restSession.ts) | REST transport used by the packaged build: energy VAD → `/api/stt` → `/api/coach` NDJSON |
+| [`app/src/domain/catalog.ts`](app/src/domain/catalog.ts) | 4 modes, 8 scenarios + `custom`, CEFR `A2`–`C1`, language pairs, adaptive 10-question test |
+| [`app/src/devFeed.ts`](app/src/devFeed.ts) | Dev-only speech feeder for the official simulator (`?feed=<lang>&native=<lang>`) |
+| [`api/`](api/) | Vercel serverless functions (public backend); reuse `server/src/` providers |
+| [`api/_lib/guard.ts`](api/_lib/guard.ts) | Auth (cookie + bearer), signed values, CORS, rate limits, open-access switch |
+| [`server/src/`](server/src/) | Express + `/ws/session` backend for local development and the simulator |
+| [`server/src/providers/`](server/src/providers/) | `stt.ts` (Deepgram Nova-3), `coach.ts` (MiniMax-M3), `telegram.ts` (Telegram Bot API) |
+| [`server/src/domain/protocol.ts`](server/src/domain/protocol.ts) | Authoritative types: `SessionConfig`, `ClientWsMessage`, `ServerWsEvent` |
+| [`web-emulator/`](web-emulator/) | Public browser emulator at https://parley-g2.vercel.app and the voice-filter lab at `/test` |
+| [`scripts/`](scripts/) | `e2e-simulator.mjs`, `verify-simulator.mjs`, `lang-matrix.ts`, `dev.mjs` |
+| [`docs/`](docs/) | Images used by the README, the DoraHacks text, the benchmark JSON |
+| `**/*.test.ts` | 61 tests (`node:test` via `tsx`): 12 in `app/`, 49 in `server/` |
 
-## Engineering, G2 Hardware & No-Mocks Rules
+---
 
-1. **Product language:** Everything inside the product UI, G2 HUD, README, and comments is **English-only**.
-2. **No production mocks:** Real Deepgram Nova-3, real MiniMax-M3, and real Telegram Bot API only. Missing credentials fail closed with `503` or clear status; never return fake transcripts, fake coach suggestions, or fake telemetry.
-3. **Display & Containers:** 576 x 288 px monochrome 4-bit green; size text with `@evenrealities/pretext` (`27px` line height); 1–12 containers per page; max 8 `textObject`; max 4 `imageObject`; **exactly one** `isEventCapture: 1`.
-4. **Lifecycle & Protobuf:** Call `createStartUpPageContainer` once; coalesce `textContainerUpgrade`; resolve `eventType ?? OsEventTypeList.CLICK_EVENT` inside each envelope checking `DOUBLE_CLICK_EVENT` before `CLICK_EVENT`.
-5. **Simulator compatibility:** Every screen, scenario, 10Q test, and Telegram read/write flow must remain 100% reachable via `up`, `down`, `click`, `double_click`.
-6. **Security:** Keep all secrets exclusively in `server/.env` or Vercel env vars; keep `UPSTREAM_ALLOWED_HOSTS` strictly scoped to `api.deepgram.com,api.minimax.io,api.telegram.org`.
+## 2. Architecture
+
+Two transports reach the same three providers:
+
+| Path | Client | Backend | Transport | Speech-to-text |
+| --- | --- | --- | --- | --- |
+| Public | `app/` packaged `.ehpk`, `web-emulator/` | `api/` on Vercel | HTTPS; coach streamed as NDJSON | Deepgram WAV REST per utterance |
+| Local / simulator | `app/` on `:5173`, official simulator | `server/` on `:8787` | WebSocket `/ws/session` | Deepgram live WebSocket with interim results |
+
+- `RestSessionClient` emits the same `ServerWsEvent` objects as `/ws/session`. HUD code is transport-agnostic.
+- `api/` imports `server/src/providers/*`. Prompt, filter and Telegram formatting changes apply to both paths.
+- Both paths run `SpeakerSeparator` (`server/src/lib/speakerSeparator.ts`): echo matching against shown suggestions plus Deepgram diarization. The REST path runs it inside the app.
+- The voiceprint self-voice filter (`web-emulator/voiceprint.js`) exists only in the web emulator.
+
+Responsibilities:
+- **G2 app** owns rendering, gestures, BLE pacing and VAD. It never holds provider keys and never stores audio.
+- **Vercel functions** own keys, auth, rate limits and signed Telegram links. They never fabricate provider output.
+- **Express server** owns live streaming and the ordered conference queue for local development.
+- **Providers:** Deepgram Nova-3 (`api.deepgram.com`), MiniMax-M3 via the Anthropic-compatible SSE API with `thinking: disabled` (`api.minimax.io`), Telegram Bot API (`api.telegram.org`).
+
+---
+
+## 3. Invariants (never weaken)
+
+1. **Language:** product UI, G2 HUD, README and code comments are English-only.
+2. **No production mocks:** real Deepgram, MiniMax and Telegram only. A missing credential fails closed (`503` or an explicit error); never return fake transcripts, suggestions, telemetry or briefings. Enforced in `server/src/providers/*` and tested ("fails closed" tests in `server/src/**/*.test.ts`).
+3. **Display:** 576×288, 4-bit green. Text sized with `@evenrealities/pretext` at 27 px line height. 1–12 containers per page, max 8 `textObject`, max 4 `imageObject`, **exactly one** `isEventCapture: 1`.
+4. **Lifecycle:** call `createStartUpPageContainer` once; coalesce `textContainerUpgrade` (140 ms); resolve `eventType ?? OsEventTypeList.CLICK_EVENT` per envelope, checking `DOUBLE_CLICK_EVENT` before `CLICK_EVENT`.
+5. **Input reachability:** every screen, scenario, the 10-question test and both Telegram directions must stay reachable with `up`, `down`, `click`, `double_click` only.
+6. **Secrets:** only in `server/.env` (git-ignored) or Vercel env vars. The `.ehpk` and `app/.env.production` hold only the public URL and transport flags.
+7. **Outbound allowlist:** `UPSTREAM_ALLOWED_HOSTS` stays exactly `api.deepgram.com,api.minimax.io,api.telegram.org` (`server/src/lib/safeFetch.ts`, default in `server/src/config.ts`).
+8. **Telegram read commands are owner-only:** inbound `/cue`, `/context`, `/phrase`, `/scenario`, `/level`, `/clearcues` are accepted only from `TELEGRAM_CHAT_ID` (`server/src/providers/telegram.ts`).
+9. **Viewer chats are reachable only through a signed link:** `tg-link:` HMAC, 30-day TTL (`api/_lib/guard.ts`). An invalid link returns `409`.
+10. **Browser token isolation:** the web uses a `__Host-` cookie (`Secure; HttpOnly; SameSite=Strict; Path=/`). The Even WebView keeps its bearer token (12 h TTL) in memory only. Never `localStorage`, `sessionStorage` or URLs.
+11. **WebSocket limits** (`server/src/ws/sessionServer.ts`): `Origin` validated on upgrade; 20 concurrent sockets; 45 messages/s; 64 KiB max payload; 10 history turns; auth frame within 5 s or close `4401` when auth is required.
+12. **Rate limits** (`api/*.ts`, per IP, per instance): coach 40/min, stt 40/min, takeaways 10/min, telegram status 20/min, telegram op 20/min, telegram link 45/min.
+
+---
+
+## 4. Contracts
+
+**Authoritative source:** [`server/src/domain/protocol.ts`](server/src/domain/protocol.ts). If this file or the README disagrees with it, the code wins; fix the docs in the same change.
+
+### 4.1 Client → server (`ClientWsMessage`)
+
+`configure {config: Partial<SessionConfig>}` · `request_rescue {promptHint?}` (refresh suggestions; presenter Q&A) · `request_takeaways` · `submit_utterance {text, speaker?}` · `telegram_send {card}` · `telegram_send_briefing` · `telegram_sync` · `clear_history` · `ping`. Binary frames are 16 kHz PCM16 mic audio.
+
+### 4.2 Server → client (`ServerWsEvent`)
+
+`session_ready` · `transcript_interim` / `transcript_final {text, speaker, ts}` · `coach_start` / `coach_gloss` / `coach_suggestion {index: 1|2|3}` / `coach_done {turnId}` · `conference_delta {translated, keyTerms?}` · `conference_takeaways {bullets, questions}` · `bridge_alert {note, suggestions}` · `telegram_sent` · `briefing_ready {briefing, telegramSent}` · `telegram_synced {result, config}` · `latency_metrics` · `mic_telemetry` · `error` · `pong`.
+
+### 4.3 HTTP routes
+
+| Backend | Route | Notes |
+| --- | --- | --- |
+| Vercel | `POST /api/auth` | `{anonymous:true}` (only when open access is on), `{mode:'token'}` → bearer, default → cookie |
+| Vercel | `POST /api/stt` | WAV body → Deepgram utterances with speaker ids |
+| Vercel | `POST /api/coach` | NDJSON stream of `ServerWsEvent` objects |
+| Vercel | `POST /api/takeaways` | Conference takeaways and questions |
+| Vercel | `GET /api/telegram`, `POST /api/telegram {action: 'send' \| 'briefing' \| 'sync', link?}`, `POST /api/telegram?op=link {nonce}` | Status; card kinds `phrase`, `takeaways`, `bridge`, `session_note`, `briefing`; viewer pairing |
+| Vercel | `GET /api/health` | Public; providers, `auth`, `transport: 'rest'` |
+| Express | `GET /health`, `POST /api/auth/session`, `POST /api/stt`, `GET/POST /api/phrasebook`, `GET /api/telegram/status`, `POST /api/telegram/send`, `POST /api/telegram/briefing`, `POST /api/telegram/sync`, WS `/ws/session` | Local backend |
+
+### 4.4 Telegram command vocabulary
+
+Inbound, regex `^\/(cue|clearcues|context|phrase|scenario|level)(?:@\w+)?(?:\s+([\s\S]+))?$`, owner chat only. Viewer pairing uses `/start <nonce>` with nonce `^[A-Za-z0-9_-]{16,48}$`, private chats only.
+
+---
+
+## 5. Do not conflate
+
+1. **Mode ids vs labels.** Code ids are `conversation`, `conference`, `presenter`, `bridge`. The HUD shows "Conversation Copilot", "Conference Prompter", "Presenter Cue & Q&A", "Language Coach". The web emulator and README say Live Chat, Conference, Presenter/Teleprompter, Coach. **`bridge` is Coach.**
+2. **Two backends.** `api/` (Vercel, REST) and `server/` (Express, WebSocket) are different deployments. Viewer Telegram linking exists **only in `api/`**.
+3. **Two speaker filters.** The voiceprint filter (web emulator only) is not `SpeakerSeparator` (echo + diarization, both G2 paths).
+4. **Two auth tokens.** The `__Host-parley` cookie (web, same-origin) is not the bearer token (Even WebView, cross-origin).
+5. **Owner chat vs viewer chat.** The owner chat (`TELEGRAM_CHAT_ID`) can read and write. A viewer chat is write-only through a signed link.
+6. **Language pairs.** The G2 app ships 6 pairs (EN→JA, EN→ES, EN→DE, EN→FR, ES→EN, ES→JA). The web emulator allows any pair of `en`, `es`, `ja`, `fr`, `de`.
+7. **Track.** The entry is **Messaging & News** plus the **Best Telegram Integration** special prize, not "AI Assistants & Work".
+
+---
+
+## 6. Verified capabilities
+
+| Capability | Status | Evidence |
+| --- | --- | --- |
+| 4 modes, scenarios, level test on the HUD | verified (simulator) | `scripts/e2e-simulator.mjs`; captures in `docs/images/hud-*.png` |
+| Live coach on the public demo | verified (production) | https://parley-g2.vercel.app; `docs/images/web-live-chat-mobile.png` (485 ms first token, 721 ms total) |
+| Speech → coach across 5 languages | verified, 18/18 | `docs/benchmarks/lang-matrix-2026-11-26.json` (median first token 1,063 ms, full reply 1,950 ms) |
+| Telegram briefing to owner chat | verified | `docs/images/telegram-briefings.png` (Nov 26) |
+| Telegram read sync (`/cue` etc.) | verified | `server/src/providers/telegram.test.ts`, `server/src/ws/sessionServer.test.ts` |
+| Viewer linking: poll, `409` forged link, `400` bad nonce | verified (production API) | manual checks against `/api/telegram?op=link` |
+| Viewer linking: full tap-Start-receive with a fresh account | not verified | — |
+| `.ehpk` connects without access code and streams replies | verified (desktop browser) | packaged build served locally against production |
+| `.ehpk` on physical G2 / inside the Even App | not verified | — |
+| Voiceprint self-voice filter | verified (web emulator) | https://parley-g2.vercel.app/test |
+| Typecheck, 61 tests, builds | verified | `npm run verify` |
+
+Limits:
+- The packaged build answers after ~1.2 s of silence (VAD), not word by word.
+- After a new partner line, the previous gloss can stay visible for ~2 s until the new gloss arrives.
+- Vercel rate limits are in-memory per instance, not global.
+- `scripts/verify-simulator.mjs` navigation is stale after recent HUD changes: its presenter capture comes out blank and its "conversation" capture lands on Coach. `scripts/e2e-simulator.mjs` is the working check.
+
+---
+
+## 7. Secrets and push policy
+
+Never commit:
+- `server/.env`, `.env*` with real values, `.vercel/`, `secrets.env`.
+- Provider keys (Deepgram, MiniMax), Telegram bot tokens (`\d{8,}:[A-Za-z0-9_-]{30,}`), chat ids, `PARLEY_ACCESS_CODE`, `PARLEY_SESSION_SECRET`.
+- `app/out.ehpk`, `artifacts/`, `artifacts-sim/`.
+
+Safe to commit: `server/.env.example` (placeholders), `app/.env.production` (public URL and transport flags only).
+
+Before every push, run `gitleaks dir .` (or `gitleaks git`) and resolve open Dependabot alerts.
+
+---
+
+## 8. Working in the repo
+
+Scope: agents extending the existing project. This is not a setup guide; it assumes a configured workspace.
+
+| Task | Where | Check |
+| --- | --- | --- |
+| HUD screen or gesture | `app/src/hud/layouts.ts`, `app/src/appController.ts` | Invariants 3–5; `npm run e2e` against the simulator |
+| Prompt, gloss or reply rules | `server/src/providers/coach.ts` | `server/src/providers/coach.test.ts`; `scripts/lang-matrix.ts` |
+| Telegram commands or cards | `server/src/providers/telegram.ts`, `api/telegram.ts` | `telegram.test.ts`; invariants 8–9 |
+| Auth, CORS, rate limits | `api/_lib/guard.ts`, `server/src/middleware/` | Invariants 10–12; load the security skill first |
+| Packaged transport | `app/src/lib/restSession.ts` | `restSession.test.ts` |
+
+Dev loop: `npm run verify` (typecheck + tests + builds) after every change. `npm run e2e` exercises the HUD in the official simulator with real providers.
+
+---
+
+## 9. Contest and judge context
+
+- Public story: [README.md](README.md). Submission text: [docs/dorahacks-submission.md](docs/dorahacks-submission.md).
+- Evaluate the committed code and the hosted demo, not mock-ups. Every README image is a capture of this code.
+- Hosted demo: https://parley-g2.vercel.app (open access while judging). G2 build: `out.ehpk`, attached to the DoraHacks BUIDL.
+
+| Criterion | Evidence |
+| --- | --- |
+| Telegram read/write integration | Section 4.4; `server/src/providers/telegram.ts`; `docs/images/telegram-briefings.png` |
+| G2-native design | `app/src/hud/layouts.ts`; invariants 3–5; `docs/images/hud-*.png` |
+| Works end to end | `docs/benchmarks/lang-matrix-2026-11-26.json`; live demo |
+| Security and honesty | Invariants 2, 6–12; section 6 "not verified" rows |
+| Starter disclosure | README section 10 |
+
+---
+
+## 10. Common agent mistakes (avoid)
+
+1. Adding a fallback that returns sample text when a provider key is missing.
+2. Checking `CLICK_EVENT` before `DOUBLE_CLICK_EVENT`, which turns every double-tap into a tap.
+3. Sending one `textContainerUpgrade` per streamed token instead of going through `G2RenderScheduler`.
+4. Adding a second `isEventCapture: 1` container on a page.
+5. Assuming viewer Telegram linking exists in `server/`; it exists only in `api/`.
+6. Storing the bearer token in `localStorage` to survive reloads.
+7. Adding a host to the upstream allowlist instead of routing through an existing provider.
+8. Trusting the README over `protocol.ts` for message shapes.
+9. Reporting `verify-simulator.mjs` failures as product regressions without checking its stale navigation (section 6).
+10. Describing the entry as "AI Assistants & Work".
+
+---
+
+## 11. Quick verification checklist
+
+1. `GET https://parley-g2.vercel.app/api/health` returns the configured providers and `transport: "rest"`.
+2. `POST https://parley-g2.vercel.app/api/telegram?op=link` with a malformed nonce returns `400`.
+3. `npm run verify` passes (typecheck, 61 tests, builds).
+4. With the simulator running, `npm run e2e` captures `artifacts-sim/e2e-*.png` with non-empty HUD text.
+5. `gitleaks dir .` reports no leaks.
+
+*Parley — the agent contract for a heads-up language copilot on Even Realities G2.*
