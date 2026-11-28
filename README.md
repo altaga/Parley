@@ -81,7 +81,7 @@ Telegram is not a share button here. It is the **companion channel** for the gla
 | Direction | What happens | Who can use it |
 | --- | --- | --- |
 | **Write: G2 → Telegram** | **Session briefing:** an AI summary with people, roles, companies, dates, action items, key terms and a follow-up draft. Also saved phrases, conference takeaways and Coach cards. | Anyone. A viewer links **their own chat** with one tap on **Start** in @parleyg2bot. |
-| **Read: Telegram → G2** | `/cue` adds talk notes to the teleprompter. `/context` sets the event context, `/phrase` adds phrases, `/scenario` and `/level` change settings, `/clearcues` clears notes. **Sync** pulls them onto the glasses. | **Only the owner's chat** (`TELEGRAM_CHAT_ID`), so strangers cannot write onto your display. |
+| **Read: Telegram → G2** | `/cue` adds talk notes to the teleprompter. `/context` sets the event context, `/phrase` adds phrases, `/scenario` and `/level` change settings, `/clearcues` clears notes. **Sync** pulls them onto the glasses. | **Only the owner's chat**, set on the server, so strangers cannot write onto your display. |
 
 <p align="center"><img src="docs/images/telegram-briefings.png" alt="Two Parley briefings in Telegram: a Conference summary with people and key terms, and a Coach summary with action items" width="480"/><br/><sub><b>Real briefings from @parleyg2bot</b>, sent on Nov 26 from two short test sessions (Japanese → English). Each has a summary, the people with their companies and roles, action items as checkboxes, and key terms.</sub></p>
 
@@ -145,7 +145,7 @@ There are two paths to the same providers. **The packaged `.ehpk` and the public
 
 - Deepgram **live** WebSocket streaming with interim transcripts.
 - MiniMax-M3 over the Anthropic-compatible SSE API, with `thinking: disabled` for latency, `AbortController` cancellation when a new line arrives, and an ordered conference queue so translations never come out of order.
-- `/ws/session` checks `Origin` and rate-limits. It **fails closed**: with no `DEEPGRAM_API_KEY` or `MINIMAX_API_KEY`, the routes return an error instead of a made-up transcript.
+- `/ws/session` checks `Origin` and rate-limits. It **fails closed**: when a provider key is missing, the routes return an error instead of a made-up transcript.
 
 ### 5.4 Why these providers
 
@@ -175,43 +175,23 @@ These are enforced **in code**, not in prompts:
 - **Your display:** only the owner's Telegram chat can push text onto the glasses. Viewer chats are write-only targets, reachable only through a signed link.
 - **Outbound calls:** an SSRF allowlist permits only `api.deepgram.com`, `api.minimax.io` and `api.telegram.org`.
 - **Logs and URLs:** no tokens in URLs or logs. Errors returned to clients never include stack traces.
-- **Public demo switch:** the code-less demo runs behind one switch, `PARLEY_G2_OPEN`. Removing it brings back the access-code login for both the web and the G2 app.
+- **Public demo switch:** the code-less demo runs behind one server-side switch. Turning it off brings back the access-code login for both the web and the G2 app.
 
 On the model side, every suggestion is **a reply the wearer chooses to say**. Nothing is spoken for you, and the briefing prompts forbid inventing facts about the wearer.
 
-## 8. Run it yourself (about 10 minutes)
+## 8. Components
 
-**You need:** Node.js 22, a Deepgram key, a MiniMax key and, for Telegram, a bot token from @BotFather. An Even Realities G2 is optional: the official simulator and the web emulator cover every screen.
+| Part | Role in Parley |
+| --- | --- |
+| **Even Realities G2** | The display and the microphone. Everything is read at a glance and driven with four inputs. |
+| **Even App + Even Hub SDK** | Runs the Parley WebView on the phone and bridges the HUD and the mic over BLE. |
+| **Vercel functions** | The only place that holds provider keys. They authenticate, rate-limit and call the providers. |
+| **Deepgram Nova-3** | Turns the partner's speech into text in five languages. |
+| **MiniMax-M3** | Writes the gloss, the two replies, conference translations, takeaways, Coach tips and the session briefing. |
+| **Telegram Bot API** | Delivers briefings and cards to your chat and brings `/cue`, `/context` and `/phrase` back to the glasses. |
+| **Official `evenhub-simulator`** | Used for end-to-end checks of every HUD screen with real speech; it produced the captures in section 2. |
 
-1. Install dependencies:
-   ```powershell
-   npm run install:all
-   ```
-2. Copy the example env file:
-   ```powershell
-   Copy-Item server\.env.example server\.env
-   ```
-   Set `DEEPGRAM_API_KEY` and `MINIMAX_API_KEY`. For Telegram, also set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Without real keys Parley returns errors; it never fakes a reply.
-3. Start the backend (`:8787`) and the G2 app (`:5173`):
-   ```powershell
-   npm run dev
-   ```
-4. Open the official simulator:
-   ```powershell
-   npm run sim
-   ```
-   For a live end-to-end run, start the simulator with `npm --prefix app run simulate:feed` (it feeds sample Japanese speech), then run `npm run e2e`. It captures the HUD screenshots used above.
-5. Typecheck, the 61 tests and the production builds:
-   ```powershell
-   npm run verify
-   ```
-6. Package the G2 app:
-   ```powershell
-   npm run pack
-   ```
-   This writes `app/out.ehpk`. It reads `app/.env.production`, which holds only the public backend URL and the transport mode.
-
-**Deploy the demo:** run `vercel --prod` with `DEEPGRAM_API_KEY`, `MINIMAX_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `PARLEY_ACCESS_CODE` and `PARLEY_SESSION_SECRET` set. Add `PARLEY_G2_OPEN=1` for the code-less public demo.
+**How judges test it:** open the [live demo](https://parley-g2.vercel.app), or load the attached `out.ehpk` on a G2 through the Even App's beta-tester install. Both use the same hosted backend, so no keys, accounts or access codes are needed.
 
 ## 9. Current capabilities
 
