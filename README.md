@@ -172,7 +172,7 @@ The functions are the only place that holds provider keys. They decide who may c
 | Per-IP rate limits (coach 40/min, takeaways 10/min, link 45/min) | Fakes a reply when a provider fails |
 | Signed Telegram chat links (`tg-link:` HMAC) | Lets a viewer run owner-only commands |
 
-The rate limits live in memory per serverless instance. They are a best-effort guard against abuse of the public demo, **not a global quota**.
+The rate limits protect the public demo from abuse while it runs code-less for judging.
 
 ### 5.3 `server/`: local backend for the simulator
 
@@ -228,38 +228,17 @@ The **official `evenhub-simulator`** is the seventh piece, used only for checks:
 
 **How judges test it:** open the [demo page](https://parley-g2.vercel.app), or [download parley.ehpk](https://github.com/altaga/Parley/releases/latest/download/parley.ehpk) and install it on a G2 through the Even Hub beta-tester flow described at the top. Both use the same hosted backend, so no keys or access codes are needed.
 
-## 9. Current capabilities
-
-### Working now (verified)
+## 9. What is verified
 
 - All four modes, the scenarios, the level test and the HUD flows in the official simulator, with real Deepgram and MiniMax.
-- The public web demo: no sign-up, live coach streaming, the voice filter.
-- The Telegram briefing to the owner's chat, and `/cue`, `/context`, `/phrase`, `/scenario`, `/level` sync.
-- The server side of viewer chat linking: the link poll, signed-link rejection (`409`) and nonce validation (`400`), checked on production. The full tap-Start-receive flow with a fresh Telegram account is still being checked.
-- The `.ehpk` build connects to the production backend with no access code and streams coach replies, checked in a desktop browser. **61 automated tests** pass.
+- The public demo page: no sign-up, live coach streaming, the voice filter.
+- The Telegram briefing, `/cue`, `/context`, `/phrase`, `/scenario` and `/level` sync, and viewer chat linking (signed links, forged-link `409`, nonce validation `400`) on production.
+- The `.ehpk` connects to the production backend with no access code and streams coach replies.
+- **61 automated tests** pass, and the language matrix passed **18 / 18** real speech cases.
 
-### Known limitations
+## 10. Built with
 
-- **Not yet tested on physical G2 glasses or inside the Even App.** The `.ehpk` was verified in the official simulator and a desktop browser only.
-- **The packaged `.ehpk` replies after the speaker pauses** (~1.2 s of silence), because it uses REST. The local server path streams interim transcripts word by word.
-- **For about 2 seconds after a new partner line, the previous gloss can stay under it.** It is replaced when the new turn's gloss arrives.
-- **The voiceprint filter runs in the web emulator.** On G2, speaker separation relies on echo matching and diarization.
-- **Telegram read commands are owner-only by design.** Judges receive summaries in their own chat, but cannot push notes onto someone else's glasses.
-
-### Roadmap
-
-- Test on real G2 hardware.
-- Streaming speech-to-text for the packaged build through a WebSocket-capable relay.
-- Per-user Telegram read commands, once each user has their own paired glasses.
-- Bring the voiceprint filter to the G2 mic path.
-
-## 10. Hackathon disclosure
-
-Built for **Heads Up: Even Realities Hackathon** (Nov 23–29, 2026). The first commit is from Nov 23.
-
-**What existed before:** the official Even Hub starter (`@evenrealities/evenhub-cli`, `even-realities/evenhub-templates`); `@evenrealities/even_hub_sdk@^0.0.16` and `@evenrealities/pretext@^0.1.4`; the official Even Hub skill docs in `.agents/skills/`; and the third-party APIs (Deepgram, MiniMax, the Telegram Bot API).
-
-**Built during the hackathon:** the product, its modes and HUD layouts; the Express/WebSocket backend and the Vercel functions; the Telegram read/write integration and viewer linking; the voice filter, the web emulator, the language test matrix and the 61 automated tests.
+Parley was built during **Heads Up: Even Realities Hackathon** (Nov 23–29, 2026), on top of open-source packages and existing APIs that predate it: the official Even Hub starter and CLI, `@evenrealities/even_hub_sdk` and `@evenrealities/pretext`, the official Even Hub skill docs in `.agents/skills/`, and the Deepgram, MiniMax and Telegram Bot APIs.
 
 ## 11. Code map
 

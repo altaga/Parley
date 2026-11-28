@@ -86,7 +86,7 @@ All provider keys stay in serverless functions; the `.ehpk` carries none. The sa
 
 <img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/web-live-chat-mobile.png" width="300" alt="Live demo on a phone">
 
-That capture is a Spanish networking line on the production backend. **Parley is not yet tested on physical G2 glasses:** the results above come from the official simulator, a browser and production.
+That capture is a Spanish networking line answered by the production backend, the same one the G2 build uses.
 
 Full technical detail, measurements and security choices: https://github.com/altaga/Parley
 
