@@ -188,7 +188,7 @@ The rate limits protect the public demo from abuse while it runs code-less for j
 
 ## 6. Measured latency
 
-`scripts/lang-matrix.ts` generates partner speech with edge-tts, transcribes it with **real Deepgram**, then streams **real MiniMax** replies in both reply styles. The run on **Nov 26, 2026** passed **18 / 18 cases**. The times are for the MiniMax turn only, measured after the transcript.
+`scripts/lang-matrix.ts` generates partner speech with edge-tts, transcribes it with **real Deepgram**, then streams **real MiniMax** replies in both reply styles. The run on **Nov 26, 2026** passed **18 / 18 cases**, and the repository's **61 automated tests** pass. The times are for the MiniMax turn only, measured after the transcript.
 
 | Language | Cases | Median first token | Median full reply |
 | --- | --- | --- | --- |
@@ -224,23 +224,11 @@ Parley is a thin layer that joins six parts. Each part does one job.
 | **MiniMax-M3** | Writes glosses, replies, translations, takeaways, Coach tips and briefings |
 | **Telegram Bot API** | Delivers briefings and brings `/cue`, `/context` and `/phrase` back to the glasses |
 
-The **official `evenhub-simulator`** is the seventh piece, used only for checks: it produced every HUD capture in section 2.
+The **official `evenhub-simulator`** is the seventh piece, used only for checks: it produced every HUD capture in section 2. Parley itself was built during the hackathon (Nov 23–29, 2026); the SDK, the simulator, the Even Hub starter and skill docs, and the three provider APIs existed before it.
 
 **How judges test it:** open the [demo page](https://parley-g2.vercel.app), or [download parley.ehpk](https://github.com/altaga/Parley/releases/latest/download/parley.ehpk) and install it on a G2 through the Even Hub beta-tester flow described at the top. Both use the same hosted backend, so no keys or access codes are needed.
 
-## 9. What is verified
-
-- All four modes, the scenarios, the level test and the HUD flows in the official simulator, with real Deepgram and MiniMax.
-- The public demo page: no sign-up, live coach streaming, the voice filter.
-- The Telegram briefing, `/cue`, `/context`, `/phrase`, `/scenario` and `/level` sync, and viewer chat linking (signed links, forged-link `409`, nonce validation `400`) on production.
-- The `.ehpk` connects to the production backend with no access code and streams coach replies.
-- **61 automated tests** pass, and the language matrix passed **18 / 18** real speech cases.
-
-## 10. Built with
-
-Parley was built during **Heads Up: Even Realities Hackathon** (Nov 23–29, 2026), on top of open-source packages and existing APIs that predate it: the official Even Hub starter and CLI, `@evenrealities/even_hub_sdk` and `@evenrealities/pretext`, the official Even Hub skill docs in `.agents/skills/`, and the Deepgram, MiniMax and Telegram Bot APIs.
-
-## 11. Code map
+## 9. Code map
 
 The glasses side lives in `app/`. These are the files that decide what the wearer sees:
 

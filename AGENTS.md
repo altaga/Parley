@@ -170,7 +170,7 @@ Dev loop: `npm run verify` (typecheck + tests + builds) after every change. `npm
 | G2-native design | `app/src/hud/layouts.ts`; invariants 3–5; `docs/images/hud-*.png` |
 | Works end to end | `docs/benchmarks/lang-matrix-2026-11-26.json`; live demo |
 | Security | Invariants 2, 6–12 |
-| Starter disclosure | README section 10 |
+| Starter disclosure | README section 8 (last paragraph before "How judges test it") |
 
 ---
 
