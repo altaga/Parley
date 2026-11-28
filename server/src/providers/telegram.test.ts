@@ -4,6 +4,7 @@ import { loadConfig } from '../config.js';
 import {
   createTelegramClient,
   escapeHtml,
+  findStartUpdate,
   formatTelegramCardHtml,
   parseTelegramUpdates,
   TelegramNotConfiguredError,
@@ -147,5 +148,21 @@ describe('Telegram bidirectional provider & authorization', () => {
     const synced = await client.syncCommands();
     assert.deepEqual(synced.cues, ['Latency slide']);
     assert.equal(calls.length, 3);
+  });
+});
+
+describe('findStartUpdate (viewer deep-link pairing)', () => {
+  const nonce = 'AbCdEf0123456789_-xy';
+  const upd = (text: string, chat: Record<string, unknown>) => ({ update_id: 1, message: { text, chat } });
+
+  it('returns the private chat that sent /start <nonce>', () => {
+    const found = findStartUpdate([upd(`/start ${nonce}`, { id: 4242, type: 'private', first_name: 'Ana' })], nonce);
+    assert.deepEqual(found, { chatId: '4242', name: 'Ana' });
+  });
+
+  it('ignores other nonces, groups, and malformed nonces', () => {
+    assert.equal(findStartUpdate([upd('/start someoneElse1234567', { id: 1, type: 'private' })], nonce), null);
+    assert.equal(findStartUpdate([upd(`/start ${nonce}`, { id: -100, type: 'group' })], nonce), null);
+    assert.equal(findStartUpdate([upd('/start short', { id: 1, type: 'private' })], 'short'), null);
   });
 });

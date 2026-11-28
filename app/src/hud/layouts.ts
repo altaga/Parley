@@ -39,6 +39,7 @@ export interface HudRenderState {
   micSource: MicSource;
   micActive: boolean;
   phoneticAid: boolean;
+  replyStyle: 'words' | 'phrases';
   hubCursor: number;
   scenarioCursor: number;
   convCursor: number;
@@ -314,7 +315,8 @@ export function buildHudLayout(state: HudRenderState): { screenKey: string; layo
 
     case 'conversation': {
       const latText = state.lastLatencyMs !== null ? ` · ${state.lastLatencyMs}ms` : '';
-      const header = `PARLEY CONV · ${scenarioShort} · ${state.level} | ${state.micSource.toUpperCase()} ${micBadge}${latText}`;
+      const styleTag = state.replyStyle === 'words' ? 'WORDS' : 'PHRASES';
+      const header = `PARLEY CONV · ${scenarioShort} · ${styleTag} | ${state.micSource.toUpperCase()} ${micBadge}${latText}`;
       const partnerLine = fitSingleLine(
         state.incomingText ? `Other: ${state.incomingText}` : 'Listening for live conversation…',
         HEADER_W,
@@ -326,10 +328,14 @@ export function buildHudLayout(state: HudRenderState): { screenKey: string; layo
         5,
       );
       const contextBody = `${partnerLine}\n${glossLine}`;
+      const empty1 =
+        state.replyStyle === 'words' ? 'cue, cue, cue — expand aloud…' : 'Listening for natural reply…';
+      const empty2 =
+        state.replyStyle === 'words' ? 'other angle: cue, cue, cue…' : 'Waiting for next clause…';
 
       const choiceItems = [
-        `1. ${state.suggestions[0] || 'Listening for natural reply…'}`,
-        `2. ${state.suggestions[1] || 'Waiting for next clause…'}`,
+        `1. ${state.suggestions[0] || empty1}`,
+        `2. ${state.suggestions[1] || empty2}`,
         `3. ${state.suggestions[2] || 'Speak or enter a phrase in Companion.'}`,
         'Refresh / New phrasing angle',
         'Send Session Briefing to Telegram',
@@ -494,16 +500,19 @@ export function buildHudLayout(state: HudRenderState): { screenKey: string; layo
     }
 
     case 'bridge': {
-      const header = `PARLEY BRIDGE · ${scenarioShort} · ${state.level} | ${micBadge}`;
+      const header = `PARLEY COACH · ${scenarioShort} · ${state.level} | ${micBadge}`;
       const content = state.bridgeNote
         ? fitMultiline(
-            [`Note: ${state.bridgeNote}`, ...state.bridgeReplies.map((r, i) => `${i + 1}. ${r}`)].join('\n'),
+            [
+              `TR: ${state.bridgeNote}`,
+              ...state.bridgeReplies.map((r, i) => `Tip ${i + 1}: ${r}`),
+            ].join('\n'),
             HEADER_W,
             BODY_FULL_H,
             8,
             false,
           )
-        : 'Quiet standby — zero screen clutter.\nHUD wakes on idioms or when you Tap for rescue.';
+        : 'Classroom listen — translates speech\nand explains rare terms in your language.';
 
       return {
         screenKey: 'bridge',
@@ -525,7 +534,7 @@ export function buildHudLayout(state: HudRenderState): { screenKey: string; layo
               isEventCapture: 1,
               textColor: state.bridgeNote ? 4 : 2,
             }),
-            footerContainer(state.savedToast || 'Tap rescue · Up Send TG · Down clear · 2x-tap hub'),
+            footerContainer(state.savedToast || 'Tap refresh · Up Send TG · Down clear · 2x-tap hub'),
           ],
         },
       };

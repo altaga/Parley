@@ -2,12 +2,17 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { loadConfig, type ServerConfig } from '../../server/src/config.js';
 
 /**
- * Shared Zero Trust guards for the Parley web-emulator Vercel BFF functions:
- * signed HttpOnly session cookie (`__Host-parley`), same-origin CSRF check,
- * per-instance sliding limiter, and fail-closed responses.
+ * Shared Zero Trust guards for the Parley Vercel BFF functions:
+ * - web emulator: signed HttpOnly session cookie (`__Host-parley`) + same-origin CSRF check;
+ * - packaged G2 app (cross-origin Even WebView): the same signed value as a bearer token,
+ *   held in memory on the phone and sent as `Authorization: Bearer`;
+ * plus a per-instance sliding limiter and fail-closed responses.
  */
 export const COOKIE_NAME = '__Host-parley';
-const SESSION_TTL_S = 20 * 60;
+/** Signed session lifetime after access-code login (~1 hour). */
+const SESSION_TTL_S = 60 * 60;
+/** Bearer lifetime for the packaged G2 app (kept in memory only on the phone). */
+export const BEARER_TTL_S = 12 * 60 * 60;
 
 function sessionSecret(): string | null {
   const secret = process.env.PARLEY_SESSION_SECRET ?? '';
@@ -31,12 +36,78 @@ export function verifyAccessCode(input: unknown): boolean {
   return timingSafeEqual(h(input), h(expected));
 }
 
-export function issueSessionCookie(): string | null {
+/** Signed `exp.nonce.sig` value shared by the cookie and the bearer token. */
+function issueSignedValue(ttlS: number): string | null {
   const secret = sessionSecret();
   if (!secret) return null;
-  const payload = `${Math.floor(Date.now() / 1000) + SESSION_TTL_S}.${randomBytes(8).toString('base64url')}`;
-  const value = `${payload}.${sign(payload, secret)}`;
+  const payload = `${Math.floor(Date.now() / 1000) + ttlS}.${randomBytes(12).toString('base64url')}`;
+  return `${payload}.${sign(payload, secret)}`;
+}
+
+function verifySignedValue(value: string): boolean {
+  const secret = sessionSecret();
+  if (!secret || value.length > 256) return false;
+  const parts = value.split('.');
+  if (parts.length !== 3) return false;
+  const [exp, nonce, sig] = parts;
+  if (!safeEqual(sig, sign(`${exp}.${nonce}`, secret))) return false;
+  return Number(exp) > Date.now() / 1000;
+}
+
+export function issueSessionCookie(): string | null {
+  const value = issueSignedValue(SESSION_TTL_S);
+  if (!value) return null;
   return `${COOKIE_NAME}=${value}; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_S}`;
+}
+
+/**
+ * Bearer token for the packaged G2 app. The Even App WebView is cross-origin, so SameSite
+ * cookies never reach us; the phone holds this token in memory and sends it as a header.
+ */
+export function issueBearerToken(): string | null {
+  return issueSignedValue(BEARER_TTL_S);
+}
+
+function bearerFrom(request: Request): string | null {
+  const header = request.headers.get('authorization') ?? '';
+  return header.startsWith('Bearer ') ? header.slice(7).trim() || null : null;
+}
+
+/** True when the request carries a valid bearer token (not an ambient credential, so no CSRF). */
+export function hasValidBearer(request: Request): boolean {
+  const token = bearerFrom(request);
+  return token !== null && verifySignedValue(token);
+}
+
+/** Linked-Telegram capability lifetime (one hackathon judging window and then some). */
+const CHAT_LINK_TTL_S = 30 * 24 * 60 * 60;
+
+/**
+ * Signed capability `chatId.exp.sig` proving the viewer pressed Start on our bot from that
+ * chat. The client stores it and sends it back; the server only ever sends to chat IDs it
+ * signed, so the bot cannot be pointed at arbitrary chats.
+ */
+export function signChatLink(chatId: string): string | null {
+  const secret = sessionSecret();
+  if (!secret || !/^-?\d{1,20}$/.test(chatId)) return null;
+  const payload = `${chatId}.${Math.floor(Date.now() / 1000) + CHAT_LINK_TTL_S}`;
+  return `${payload}.${sign(`tg-link:${payload}`, secret)}`;
+}
+
+export function verifyChatLink(value: unknown): string | null {
+  const secret = sessionSecret();
+  if (!secret || typeof value !== 'string' || value.length > 160) return null;
+  const parts = value.split('.');
+  if (parts.length !== 3) return null;
+  const [chatId, exp, sig] = parts;
+  if (!/^-?\d{1,20}$/.test(chatId)) return null;
+  if (!safeEqual(sig, sign(`tg-link:${chatId}.${exp}`, secret))) return null;
+  return Number(exp) > Date.now() / 1000 ? chatId : null;
+}
+
+/** Public demo switch: code-less sessions for the web page and the packaged G2 app. */
+export function openAccessEnabled(): boolean {
+  return process.env.PARLEY_G2_OPEN === '1';
 }
 
 export function authDisabled(): boolean {
@@ -45,17 +116,11 @@ export function authDisabled(): boolean {
 
 export function hasValidSession(request: Request): boolean {
   if (authDisabled()) return true;
-  const secret = sessionSecret();
-  if (!secret) return false;
+  if (hasValidBearer(request)) return true;
   const cookie = request.headers.get('cookie') ?? '';
   const match = cookie.split(/;\s*/).find((c) => c.startsWith(`${COOKIE_NAME}=`));
   if (!match) return false;
-  const value = match.slice(COOKIE_NAME.length + 1);
-  const parts = value.split('.');
-  if (parts.length !== 3) return false;
-  const [exp, nonce, sig] = parts;
-  if (!safeEqual(sig, sign(`${exp}.${nonce}`, secret))) return false;
-  return Number(exp) > Date.now() / 1000;
+  return verifySignedValue(match.slice(COOKIE_NAME.length + 1));
 }
 
 export function isSameOrigin(request: Request): boolean {
@@ -87,15 +152,37 @@ export function allow(request: Request, scope: string, max: number, windowMs: nu
   return bucket.count <= max;
 }
 
+/**
+ * CORS for the packaged G2 app. Allow-Origin is "*" because the Even WebView origin is not
+ * documented. It is safe here: Access-Control-Allow-Credentials is never sent, so browsers
+ * never attach the cookie cross-origin; cross-origin callers must present a bearer token,
+ * and cookie sessions still require same-origin in gate().
+ */
+const CORS_HEADERS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Requested-With',
+  'Access-Control-Max-Age': '600',
+};
+
+export function corsHeaders(): Record<string, string> {
+  return { ...CORS_HEADERS };
+}
+
+export function preflight(): Response {
+  return new Response(null, { status: 204, headers: corsHeaders() });
+}
+
 export function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers },
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...CORS_HEADERS, ...headers },
   });
 }
 
 export function gate(request: Request, scope: string, max: number, windowMs: number): Response | null {
-  if (!isSameOrigin(request)) return json(403, { error: 'Forbidden' });
+  // Cookie sessions must be same-origin (CSRF). Bearer calls carry no ambient credential.
+  if (!hasValidBearer(request) && !isSameOrigin(request)) return json(403, { error: 'Forbidden' });
   if (!hasValidSession(request)) return json(401, { error: 'Unauthorized' });
   if (!allow(request, scope, max, windowMs)) return json(429, { error: 'Too many requests' });
   return null;

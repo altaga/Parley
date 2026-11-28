@@ -55,11 +55,11 @@ describe('coach streaming think-tag filter, language purity & MiniMax options', 
     assert.equal(gotSuggestions.length, 3);
   });
 
-  it('disables thinking for MiniMax-M3 and falls back to low effort for adaptive models', () => {
+  it('disables thinking for MiniMax-M3 live latency and keeps low effort for MiniMax-M3.1-Flash', () => {
     const m3Opts = buildMiniMaxRequestOptions('MiniMax-M3');
     assert.deepEqual(m3Opts.anthropicReasoning, { thinking: { type: 'disabled' } });
-    assert.equal(m3Opts.streamMaxTokens, 180);
-    assert.equal(m3Opts.takeawaysMaxTokens, 240);
+    assert.equal(m3Opts.streamMaxTokens, 320);
+    assert.equal(m3Opts.takeawaysMaxTokens, 420);
 
     const flashOpts = buildMiniMaxRequestOptions('MiniMax-M3.1-Flash');
     assert.deepEqual(flashOpts.anthropicReasoning, { output_config: { effort: 'low' } });
@@ -77,10 +77,24 @@ describe('coach streaming think-tag filter, language purity & MiniMax options', 
     assert.equal(isCleanTargetText('WebSocket latency looks solid.', 'es'), true);
     assert.equal(isCleanTargetText('Hontou ni kimochi ii desu ne! (本当に気持ちいいですね！)', 'ja', true), true);
     assert.equal(isCleanTargetText('Oai dekite ureshii desu! (お会いできて嬉しいです！)', 'ja', true), true);
-    assert.equal(isCleanTargetText('O-mei dekite ureshii desu! (お会いできて嬉しいです！)', 'ja', true), false);
+    assert.equal(isCleanTargetText('O-susume wa arimasu ka? (おすすめはありますか？)', 'ja', true), true);
     assert.equal(isCleanTargetText('Toukyou kara came mashita. (東京から来ました。)', 'ja', true), false);
+    assert.equal(isCleanTargetText('Really interesting idea! (本当に面白いですね！)', 'ja', true), false);
     assert.equal(isCleanTargetText('これは test です。', 'ja', true), false);
     assert.equal(isCleanTargetText('Hontou ni kimochi ii desu ne! (那我们可以？)', 'ja', true), false);
+    // Words-mode JA cue lists: Romaji (日本語) pairs, legacy bare romaji, and kana/kanji commas.
+    assert.equal(isCleanTargetText('Aruku (歩く), O-susume (おすすめ)', 'ja', true), true);
+    assert.equal(isCleanTargetText('Keikaku (予定), Oishii mise (美味しい店)', 'ja', true), true);
+    assert.equal(isCleanTargetText('chotto aruku, o-susume, chikai cafe', 'ja', true), true);
+    assert.equal(isCleanTargetText('ちょっと歩く、おすすめ、近いカフェ', 'ja'), true);
+    assert.equal(isCleanTargetText('ちょっと歩く, おすすめ, 近いカフェ', 'ja'), true);
+    assert.equal(isCleanTargetText('nice, interesting, tell me more', 'ja', true), false);
+    // French / German orthography must pass purity (accents, ß, punctuation).
+    assert.equal(isCleanTargetText('Un café près d\'ici, ou quelque chose de plus long ?', 'fr'), true);
+    assert.equal(isCleanTargetText('café près, horaires, après-midi', 'fr'), true);
+    assert.equal(isCleanTargetText('Ein Café in der Nähe — größeres Risiko?', 'de'), true);
+    assert.equal(isCleanTargetText('nächste Demo, Latenz, größtes Risiko', 'de'), true);
+    assert.equal(isCleanTargetText('¿Café cerca o algo más largo?', 'es'), true);
   });
 
   it('fails closed when MINIMAX_API_KEY is missing', async () => {
@@ -282,24 +296,46 @@ describe('coach streaming think-tag filter, language purity & MiniMax options', 
     assert.deepEqual(sugsJaToEn, ['Kochira koso, ureshii desu! (こちらこそ、嬉しいです！)']);
   });
 
-  it('parses bridge/Rescue JA->EN with Romaji (日本語) suggestions and rejects bare kanji lines', () => {
+  it('parses Coach/bridge translation + native-language tip lines', () => {
     const bridgeState = { status: 'unknown' as const, note: '', suggestions: [] as string[] };
-    const cfg = { ...DEFAULT_SESSION_CONFIG, mode: 'bridge' as const, targetLang: 'ja' as const, nativeLang: 'en' as const };
+    const glosses: string[] = [];
+    const cfg = {
+      ...DEFAULT_SESSION_CONFIG,
+      mode: 'bridge' as const,
+      targetLang: 'ja' as const,
+      nativeLang: 'en' as const,
+    };
     const cb = {
-      onGloss: () => undefined,
+      onGloss: (g: string) => glosses.push(g),
       onSuggestion: () => undefined,
       onConferenceDelta: () => undefined,
       onBridgeAlert: () => undefined,
     };
 
     parseCoachLine('STATUS: assist', cfg, cb, bridgeState);
-    parseCoachLine('NOTE: Polite deferral ("take it back to review").', cfg, cb, bridgeState);
-    parseCoachLine('1: Shouchi shimashita, omachi shite imasu. (承知しました、お待ちしています。)', cfg, cb, bridgeState);
-    parseCoachLine('2: 承知しました。', cfg, cb, bridgeState);
+    parseCoachLine(
+      'GLOSS: On that matter, please let us take it back and review it first.',
+      cfg,
+      cb,
+      bridgeState,
+    );
+    parseCoachLine(
+      '1: 持ち帰って — polite deferral: "take it back to review".',
+      cfg,
+      cb,
+      bridgeState,
+    );
+    parseCoachLine('2: Clear — no extra terms', cfg, cb, bridgeState);
+    // Tip in wrong language (bare Japanese reply script) must be rejected.
+    parseCoachLine('1: 承知しました。', cfg, cb, bridgeState);
 
     assert.equal(bridgeState.status, 'assist');
-    assert.equal(bridgeState.note, 'Polite deferral ("take it back to review").');
-    assert.deepEqual(bridgeState.suggestions, ['Shouchi shimashita, omachi shite imasu. (承知しました、お待ちしています。)']);
+    assert.equal(bridgeState.note, 'On that matter, please let us take it back and review it first.');
+    assert.deepEqual(glosses, ['On that matter, please let us take it back and review it first.']);
+    assert.deepEqual(bridgeState.suggestions, [
+      '持ち帰って — polite deferral: "take it back to review".',
+      'Clear — no extra terms',
+    ]);
   });
 
   it('builds strict Output-language summary prompts without conflicting target-language drafts', () => {
@@ -320,17 +356,124 @@ describe('coach streaming think-tag filter, language purity & MiniMax options', 
     assert.match(userPrompt, /strictly in English \(translating from Spanish as needed\)/);
   });
 
-  it('builds Rescue lifeline system prompt with 3-part card and Romaji rules for JA->EN', () => {
+  it('builds Coach system prompt with translation + native tip rules', () => {
     const prompt = buildSystemPrompt({
       ...DEFAULT_SESSION_CONFIG,
       mode: 'bridge',
       targetLang: 'ja',
       nativeLang: 'en',
     });
-    assert.match(prompt, /STATUS: clear/);
-    assert.match(prompt, /STATUS: assist/);
-    assert.match(prompt, /Rescue intent/);
-    assert.match(prompt, /NOTE:/);
+    assert.match(prompt, /Parley Coach/);
+    assert.match(prompt, /classroom-style language coach/);
+    assert.match(prompt, /GLOSS:/);
+    assert.match(prompt, /Do NOT suggest what the wearer should say/);
+    assert.match(prompt, /entirely in English/);
+    assert.match(prompt, /Never invent hard biographical facts/);
+    assert.doesNotMatch(prompt, /Rescue intent/);
+    assert.doesNotMatch(prompt, /STATUS: assist/);
+  });
+
+  it('builds Live Chat phrases prompt with direct-answer rule and equal-strength reply slots', () => {
+    const prompt = buildSystemPrompt({
+      ...DEFAULT_SESSION_CONFIG,
+      mode: 'conversation',
+      replyStyle: 'phrases',
+      level: 'B1',
+      targetLang: 'en',
+      nativeLang: 'es',
+    });
+    assert.match(prompt, /CEFR B1/);
+    assert.match(prompt, /Never invent hard biographical facts/);
+    assert.match(prompt, /DIRECT ANSWER RULE/);
+    assert.match(prompt, /AT LEAST ONE of lines 1 or 2 MUST be a direct answer/);
+    assert.match(prompt, /YES\/NO SPLIT/);
+    assert.match(prompt, /line 1 MUST be a clear YES/);
+    assert.match(prompt, /SPEECH-ACT MATCH/);
+    assert.match(prompt, /Never put YES on both lines/);
+    assert.match(prompt, /QUALITY PARITY/);
+    assert.match(prompt, /ADVANCE THE THREAD/);
+    assert.match(prompt, /BANNED STALLS/);
+    assert.match(prompt, /REPLY STYLE = PHRASES/);
+    assert.match(prompt, /SMARTNESS/);
+    assert.match(prompt, /complete natural speakable sentence/);
+  });
+
+  it('builds Live Chat words prompt as comma-separated cue lists', () => {
+    const prompt = buildSystemPrompt({
+      ...DEFAULT_SESSION_CONFIG,
+      mode: 'conversation',
+      replyStyle: 'words',
+      level: 'B1',
+      targetLang: 'en',
+      nativeLang: 'es',
+    });
+    assert.match(prompt, /REPLY STYLE = WORDS/);
+    assert.match(prompt, /comma-separated cue/);
+    assert.match(prompt, /SMARTNESS/);
+    assert.match(prompt, /3-5 sharp cue words/);
+    assert.doesNotMatch(prompt, /REPLY STYLE = PHRASES/);
+  });
+
+  it('builds Live Chat Japanese words prompt as Romaji (日本語) cue pairs', () => {
+    const prompt = buildSystemPrompt({
+      ...DEFAULT_SESSION_CONFIG,
+      mode: 'conversation',
+      replyStyle: 'words',
+      level: 'B1',
+      targetLang: 'ja',
+      nativeLang: 'en',
+    });
+    assert.match(prompt, /REPLY STYLE = WORDS/);
     assert.match(prompt, /Romaji \(日本語\)/);
+    assert.match(prompt, /Aruku \(歩く\), O-susume \(おすすめ\)/);
+  });
+
+  it('salvages Romaji (日本語) cue pairs from messy Live Chat coach lines', () => {
+    const cfg = {
+      ...DEFAULT_SESSION_CONFIG,
+      mode: 'conversation' as const,
+      replyStyle: 'words' as const,
+      targetLang: 'ja' as const,
+      nativeLang: 'en' as const,
+    };
+    const got: string[] = [];
+    const callbacks = {
+      onGloss: () => undefined,
+      onSuggestion: (_i: 1 | 2 | 3, text: string) => got.push(text),
+      onConferenceDelta: () => undefined,
+      onBridgeAlert: () => undefined,
+    };
+    const bridgeState = { status: 'unknown' as const, note: '', suggestions: [] as string[] };
+    parseCoachLine(
+      '1: Sure — try Aruku (歩く), O-susume (おすすめ) next.',
+      cfg,
+      callbacks,
+      bridgeState,
+    );
+    assert.equal(got.length, 1);
+    assert.match(got[0]!, /Aruku \(歩く\)/);
+    assert.match(got[0]!, /O-susume \(おすすめ\)/);
+  });
+
+  it('keeps French and German orthography rules in Live Chat prompts', () => {
+    const fr = buildSystemPrompt({
+      ...DEFAULT_SESSION_CONFIG,
+      mode: 'conversation',
+      targetLang: 'fr',
+      nativeLang: 'en',
+    });
+    assert.match(fr, /ORTHOGRAPHY \(replies\/French\)/);
+    assert.match(fr, /café/);
+    assert.match(fr, /never ASCII-fold|Never write cafe for café|accents/i);
+
+    const de = buildSystemPrompt({
+      ...DEFAULT_SESSION_CONFIG,
+      mode: 'conversation',
+      targetLang: 'de',
+      nativeLang: 'en',
+    });
+    assert.match(de, /ORTHOGRAPHY \(replies\/German\)/);
+    assert.match(de, /ß/);
+    assert.match(de, /umlaut/i);
   });
 });

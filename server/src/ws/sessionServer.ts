@@ -17,11 +17,16 @@ import { createSttSession, type SttCallbacks, type SttSession } from '../provide
 import { createTelegramClient, type TelegramClient } from '../providers/telegram.js';
 import type { PhrasebookStore } from '../routes/phrasebook.js';
 import { SpeakerSeparator } from '../lib/speakerSeparator.js';
+import { createAccessAuth, type AccessAuth } from '../lib/accessAuth.js';
 
 const MAX_CONCURRENT_SOCKETS = 20;
 const IDLE_TIMEOUT_MS = 300_000;
 const MAX_MESSAGES_PER_SEC = 45;
 const MAX_HISTORY_TURNS = 10;
+/** An unauthenticated socket must present its token within this window. */
+const AUTH_DEADLINE_MS = 5_000;
+/** Application close code the client maps to "ask for the access code again". */
+export const WS_CLOSE_UNAUTHORIZED = 4401;
 
 function sendJson(ws: WebSocket, event: ServerWsEvent): void {
   if (ws.readyState === WebSocket.OPEN) {
@@ -36,11 +41,17 @@ function rejectUpgrade(socket: Duplex, statusCode: number, reason: string): void
   }
 }
 
-function isOriginAllowed(originHeader: string | undefined, allowedOrigins: ReadonlySet<string>): boolean {
+function isOriginAllowed(
+  originHeader: string | undefined,
+  allowedOrigins: ReadonlySet<string>,
+  allowAny: boolean,
+): boolean {
+  // Origin is defense in depth only; non-browser clients can omit or forge it, so the
+  // bearer token in the first frame is what actually authenticates the socket.
   if (!originHeader) return true;
   try {
     const origin = new URL(originHeader).origin;
-    return allowedOrigins.has(origin);
+    return allowAny || allowedOrigins.has(origin);
   } catch {
     return false;
   }
@@ -55,6 +66,7 @@ export interface SessionWsDeps {
   sttFactory?: (config: ServerConfig, lang: LangCode, callbacks: SttCallbacks) => SttSession;
   telegramClient?: TelegramClient;
   phrasebookStore?: PhrasebookStore;
+  accessAuth?: AccessAuth;
 }
 
 /**
@@ -75,6 +87,7 @@ export function attachSessionWebSocketServer(
   const sttFactory = deps?.sttFactory ?? createSttSession;
   const telegramClient = deps?.telegramClient ?? createTelegramClient(config);
   const phrasebookStore = deps?.phrasebookStore;
+  const accessAuth = deps?.accessAuth ?? createAccessAuth();
   const activeSockets = new Set<WebSocket>();
 
   const handleUpgrade = (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
@@ -91,8 +104,13 @@ export function attachSessionWebSocketServer(
       return;
     }
 
-    if (!isOriginAllowed(req.headers.origin, config.corsAllowedOrigins)) {
+    if (!isOriginAllowed(req.headers.origin, config.corsAllowedOrigins, config.corsAllowAnyOrigin)) {
       rejectUpgrade(socket, 403, 'Forbidden');
+      return;
+    }
+
+    if (accessAuth.required && !accessAuth.configured) {
+      rejectUpgrade(socket, 503, 'Service Unavailable');
       return;
     }
 
@@ -108,8 +126,7 @@ export function attachSessionWebSocketServer(
 
   httpServer.on('upgrade', handleUpgrade);
 
-  wss.on('connection', (ws) => {
-    activeSockets.add(ws);
+  const startSession = (ws: WebSocket) => {
 
     let sessionConfig: SessionConfig = { ...DEFAULT_SESSION_CONFIG };
     let history: ConversationTurn[] = [];
@@ -335,13 +352,35 @@ export function attachSessionWebSocketServer(
         }
 
         case 'request_rescue': {
+          if (sessionConfig.mode === 'bridge') {
+            // Refresh Coach card for the last partner line (no duplicate history entry).
+            const lastOther =
+              (typeof msg.promptHint === 'string' && msg.promptHint.trim()) ||
+              [...history].reverse().find((h) => h.speaker === 'other')?.text ||
+              '';
+            if (!lastOther) {
+              sendJson(ws, { type: 'error', message: 'Nothing to translate yet — listen first.' });
+              return;
+            }
+            void startTurn(lastOther.trim().slice(0, 280), Date.now(), history);
+            return;
+          }
           const hint =
             typeof msg.promptHint === 'string' && msg.promptHint.trim()
-              ? msg.promptHint.trim().slice(0, 180)
-              : history.at(-1)?.text || 'Need a natural conversational bridge phrase to keep the dialogue flowing.';
-          const prompt =
-            sessionConfig.mode === 'bridge' ? `Explicit rescue requested by wearer: ${hint}` : hint;
-          runCoachTurn(prompt, Date.now(), 'other');
+              ? msg.promptHint.trim().slice(0, 280)
+              : history.at(-1)?.text ||
+                'No recent speech captured. Need a polite universal bridge phrase and a clarifying follow-up.';
+          if (sessionConfig.mode === 'presenter') {
+            void startTurn(hint, Date.now(), history);
+            return;
+          }
+          const prompt = [
+            'Explicit rescue requested by wearer.',
+            'Give two equally strong usable next lines with different angles.',
+            'Never invent wearer facts, plans, opinions, numbers, or commitments.',
+            `Recent speech: ${hint}`,
+          ].join(' ');
+          void startTurn(prompt, Date.now(), history);
           return;
         }
 
@@ -484,6 +523,37 @@ export function attachSessionWebSocketServer(
 
     ws.on('close', cleanup);
     ws.on('error', cleanup);
+  };
+
+  wss.on('connection', (ws) => {
+    activeSockets.add(ws);
+    if (!accessAuth.required) {
+      startSession(ws);
+      return;
+    }
+
+    // Authenticate -> then start the session. Nothing (audio, controls, providers) runs before.
+    const release = () => activeSockets.delete(ws);
+    ws.once('close', release);
+    const deadline = setTimeout(() => ws.close(WS_CLOSE_UNAUTHORIZED, 'Unauthorized'), AUTH_DEADLINE_MS);
+    ws.once('message', (data, isBinary) => {
+      clearTimeout(deadline);
+      let token: unknown = null;
+      if (!isBinary) {
+        try {
+          const parsed = JSON.parse(data.toString()) as { type?: unknown; token?: unknown };
+          if (parsed.type === 'auth') token = parsed.token;
+        } catch {
+          token = null;
+        }
+      }
+      if (!accessAuth.verifyToken(token)) {
+        ws.close(WS_CLOSE_UNAUTHORIZED, 'Unauthorized');
+        return;
+      }
+      ws.off('close', release);
+      startSession(ws);
+    });
   });
 
   return {

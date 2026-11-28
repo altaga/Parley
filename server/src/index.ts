@@ -2,7 +2,11 @@ import 'dotenv/config';
 import { createApp } from './app.js';
 import { attachSessionWebSocketServer } from './ws/sessionServer.js';
 
-const { app, config, telegramClient, phrasebookStore, coachProvider } = createApp();
+const { app, config, telegramClient, phrasebookStore, coachProvider, accessAuth } = createApp();
+
+if (accessAuth.required && !accessAuth.configured) {
+  console.error('PARLEY_ACCESS_CODE (>=8) and PARLEY_SESSION_SECRET (>=32) are required; all API and WS calls will be refused.');
+}
 
 const server = app.listen(config.port, () => {
   console.log(
@@ -14,6 +18,7 @@ const wsHandle = attachSessionWebSocketServer(server, config, {
   coachProvider,
   telegramClient,
   phrasebookStore,
+  accessAuth,
 });
 
 server.requestTimeout = 15_000;

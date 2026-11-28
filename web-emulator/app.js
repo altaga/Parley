@@ -1,6 +1,24 @@
 // Parley Web Emulator: browser EMULATOR of the Even Realities G2 glasses.
 // Mirrors the official evenhub-simulator: 576x288 monochrome display driven only by up / down / click / double_click.
 // Zero secrets in browser JS; every upstream call routes through same-origin /api/* BFF functions.
+import {
+  DEFAULT_THRESHOLD,
+  ENROLL_MS,
+  ENROLL_EARLY_CHECK_AFTER_MS,
+  ENROLL_EARLY_CHECK_EVERY_MS,
+  ENROLL_PASSPHRASE,
+  MIC_CONSTRAINTS,
+  TARGET_SR,
+  clearVoiceProfile,
+  extractVoiceprint,
+  loadVoiceProfile,
+  saveVoiceProfile,
+  scorePassphraseMatch,
+  stripSelfVoice,
+  encodePcm16kWav,
+  downsampleToTarget,
+} from './voiceprint.js';
+
 const $ = (id) => document.getElementById(id);
 const SPEECH_LANG = { en: 'en-US', es: 'es-MX', ja: 'ja-JP', de: 'de-DE', fr: 'fr-FR' };
 const MAX_FILE_SECONDS = 90;
@@ -9,7 +27,7 @@ const MODES = [
   { id: 'conversation', label: 'Live Chat (1-on-1)', short: 'LIVE CHAT' },
   { id: 'conference', label: 'Conference (Talk + Summary)', short: 'CONFERENCE' },
   { id: 'presenter', label: 'Teleprompter (Notes + Q&A)', short: 'TELEPROMPTER' },
-  { id: 'bridge', label: 'Rescue (Quiet Assist)', short: 'RESCUE' },
+  { id: 'bridge', label: 'Coach (Translate + tips)', short: 'COACH' },
 ];
 
 const SCENARIOS = [
@@ -27,12 +45,14 @@ const LEVELS = ['A2', 'B1', 'B2', 'C1'];
 const LANG_CODES = ['en', 'es', 'ja', 'de', 'fr'];
 
 const DEFAULT_CUES = [
-  'Phones break eye contact in the moments that matter most.',
-  'Parley puts a calm, real-time copilot right inside Even G2.',
-  'Live Chat translates what they say and gives two crisp replies.',
-  'Conference turns the full waveguide into an ordered translation stream.',
-  'Telegram captures a structured summary with names, companies, and roles.',
-  'Open Q&A — thank you all.',
+  'Hallo, ich heiße Eduardo.',
+  'Ich spreche heute über Geschäft.',
+  'Wir helfen Firmen mit Sprachen.',
+  'Unsere Brille übersetzt live.',
+  'Das spart Zeit und Geld.',
+  'Wir suchen neue Partner.',
+  'Vielen Dank!',
+  'Haben Sie Fragen?',
 ];
 
 const LIVE_PROMPTS = {
@@ -47,7 +67,7 @@ const LIVE_PROMPTS = {
       targetMode: 'conference',
       text: 'Aether Roboticsのリードエンジニア高橋美咲です。音声からG2ディスプレイまで180ミリ秒未満で低遅延ストリーミング推論を動かしています。',
     },
-    { tag: 'Rescue · Tricky Idiom', targetMode: 'bridge', text: 'その件については、いったん持ち帰って検討させてください。' },
+    { tag: 'Coach · Tricky Idiom', targetMode: 'bridge', text: 'その件については、いったん持ち帰って検討させてください。' },
   ],
   es: [
     {
@@ -60,7 +80,7 @@ const LIVE_PROMPTS = {
       targetMode: 'conference',
       text: 'Soy Carlos Vega, arquitecto en NovaCloud: nuestra arquitectura transmite audio PCM de 16 kHz por WebSocket bajo 180 ms.',
     },
-    { tag: 'Rescue · Tricky Idiom', targetMode: 'bridge', text: 'Para ir al grano, vamos a darle una vuelta antes de cerrar el trato.' },
+    { tag: 'Coach · Tricky Idiom', targetMode: 'bridge', text: 'Para ir al grano, vamos a darle una vuelta antes de cerrar el trato.' },
   ],
   de: [
     {
@@ -73,7 +93,7 @@ const LIVE_PROMPTS = {
       targetMode: 'conference',
       text: 'Hier spricht Hannah Becker von Aether Robotics: Wir streamen Live-Sprache über einen Zero-Trust-Proxy unter 180 ms.',
     },
-    { tag: 'Rescue · Tricky Idiom', targetMode: 'bridge', text: 'Lassen Sie uns das kurz auf den Punkt bringen, bevor wir entscheiden.' },
+    { tag: 'Coach · Tricky Idiom', targetMode: 'bridge', text: 'Lassen Sie uns das kurz auf den Punkt bringen, bevor wir entscheiden.' },
   ],
   fr: [
     {
@@ -86,7 +106,7 @@ const LIVE_PROMPTS = {
       targetMode: 'conference',
       text: 'Ici Julien Moreau d’Aether Robotics : notre flux audio 16 kHz passe en temps réel sous les 180 ms.',
     },
-    { tag: 'Rescue · Tricky Idiom', targetMode: 'bridge', text: 'On va remettre ça sur le métier pour éviter tout malentendu.' },
+    { tag: 'Coach · Tricky Idiom', targetMode: 'bridge', text: 'On va remettre ça sur le métier pour éviter tout malentendu.' },
   ],
   en: [
     {
@@ -99,7 +119,7 @@ const LIVE_PROMPTS = {
       targetMode: 'conference',
       text: 'I am Marcus Chen, Staff Engineer at NovaCloud: we stream 16 kHz PCM audio into an ordered prompt under 180 ms.',
     },
-    { tag: 'Rescue · Tricky Idiom', targetMode: 'bridge', text: 'Let us circle back and table that until we see the live numbers.' },
+    { tag: 'Coach · Tricky Idiom', targetMode: 'bridge', text: 'Let us circle back and table that until we see the live numbers.' },
   ],
 };
 
@@ -125,44 +145,6 @@ const PROMPTER_FONTS = [
   { id: 'lg', label: 'L', cols: 28, rows: 6 },
 ];
 
-const RESCUE_INTENTS = {
-  panic: {
-    badge: 'LIFELINE',
-    slot1: 'BUY TIME',
-    slot2: 'RECOVER',
-    directive: 'Wearer froze or missed part of what was said. Give a 1-line recap in their output language, then a natural stalling phrase for line 1 and a concrete recovery reply for line 2.',
-    fallback: 'No recent speech captured yet. Give a polite universal bridge phrase to pause cleanly and ask them to continue.',
-  },
-  buy_time: {
-    badge: 'BUY TIME',
-    slot1: 'BUY TIME',
-    slot2: 'RECOVER',
-    directive: 'Wearer needs 3 seconds to think without awkward silence. Give a crisp recap, then a natural thoughtful stalling opener for line 1 and a safe bridging answer for line 2.',
-    fallback: 'Wearer was asked a tough question and needs a few seconds to structure an answer.',
-  },
-  clarify: {
-    badge: 'CLARIFY',
-    slot1: 'ASK BACK',
-    slot2: 'CONFIRM',
-    directive: 'Wearer missed a detail or condition. Summarize what is known, then give a polite request to repeat/clarify for line 1 and a confirmation check for line 2.',
-    fallback: 'Wearer missed a key number or detail and needs a polite, confident clarification question.',
-  },
-  push_back: {
-    badge: 'PUSH BACK',
-    slot1: 'SOFTEN',
-    slot2: 'COUNTER',
-    directive: 'Wearer wants to push back politely or hedge a commitment. Summarize the point, then give a warm face-saving acknowledgment for line 1 and a firm, tactful boundary or alternative for line 2.',
-    fallback: 'Partner is pushing for an immediate commitment or deadline that needs a diplomatic deferral.',
-  },
-  decode: {
-    badge: 'IDIOM',
-    slot1: 'BRIDGE',
-    slot2: 'REPLY',
-    directive: 'Decode the idiom, slang, or indirect refusal plainly in line NOTE, then give a smooth acknowledgment for line 1 and a fitting reply for line 2.',
-    fallback: 'Partner used an indirect or figurative business expression that needs plain decoding and a smooth reply.',
-  },
-};
-
 const state = {
   screen: 'conversation',
   hubCursor: 0,
@@ -174,7 +156,6 @@ const state = {
   prompterPlaying: false,
   prompterSpeedIdx: 2,
   prompterFontIdx: 1,
-  rescueIntent: 'panic',
   convCursor: 0,
   confOffset: 0,
   confView: 'live',
@@ -193,6 +174,8 @@ const state = {
   lastBriefing: null,
   micOn: false,
   micRole: 'other',
+  /** Live Chat suggestion shape: cue words vs full sentences. */
+  replyStyle: 'phrases',
   lastLatency: '',
   lastUtterance: '',
   lastSugsAt: 0,
@@ -204,10 +187,104 @@ const tour = {
   mode: false,
   turn: false,
   telegram: false,
+  voice: false,
   back: false,
 };
 
+const TG_SUMMARY_MODES = new Set(['conversation', 'conference', 'bridge']);
+
+/*
+ * Viewer Telegram link: "Summary → TG" opens t.me/<bot>?start=<nonce>; after the viewer taps
+ * Start, /api/telegram?op=link returns a server-signed link (chat capability, not a login)
+ * kept in localStorage so later summaries go straight to the viewer's own chat.
+ */
+const TG_LINK_KEY = 'parley_tg_link_v1';
+const tg = { bot: '', link: '', name: '', linking: false };
+try {
+  const saved = JSON.parse(localStorage.getItem(TG_LINK_KEY) || 'null');
+  if (saved && typeof saved.link === 'string') {
+    tg.link = saved.link;
+    tg.name = typeof saved.name === 'string' ? saved.name : '';
+  }
+} catch {
+  /* storage unavailable: link lives for this tab only */
+}
+function saveTgLink(link, name) {
+  tg.link = link;
+  tg.name = name || '';
+  try {
+    if (link) localStorage.setItem(TG_LINK_KEY, JSON.stringify({ link, name: tg.name }));
+    else localStorage.removeItem(TG_LINK_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+async function loadTelegramBot() {
+  try {
+    const res = await fetch('/api/telegram', { credentials: 'same-origin' });
+    const data = await res.json();
+    if (res.ok && typeof data.botUsername === 'string') tg.bot = data.botUsername;
+  } catch {
+    /* summaries still work for the owner chat */
+  }
+}
+function newLinkNonce() {
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+/** Polls until the viewer pressed Start in Telegram (max ~2 min). Resolves true when linked. */
+async function waitForTelegramLink(nonce) {
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 2500));
+    try {
+      const res = await fetch('/api/telegram?op=link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ nonce }),
+      });
+      const data = await res.json();
+      if (res.ok && data.linked && data.link) {
+        saveTgLink(data.link, data.name);
+        return true;
+      }
+      if (!res.ok && res.status !== 429) return false;
+    } catch {
+      /* keep polling */
+    }
+  }
+  return false;
+}
+
+/** @type {ReturnType<typeof loadVoiceProfile>} */
+let voiceProfile = loadVoiceProfile();
+let voiceEnrolling = false;
+/** @type {MediaStream | null} */
+let voiceEnrollStream = null;
+/** @type {AudioContext | null} */
+let voiceEnrollCtx = null;
+/** @type {ScriptProcessorNode | null} */
+let voiceEnrollProcessor = null;
+/** @type {Float32Array[]} */
+let voiceEnrollChunks = [];
+let voiceEnrollStartedAt = 0;
+let voiceEnrollPhraseCheckInFlight = false;
+let voiceEnrollLastPhraseCheckAt = 0;
+let voiceEnrollGen = 0;
+
 let abortCtl = null;
+/** Live Chat: accumulate partner speech, coach only after a real pause. */
+let livePartnerBuffer = '';
+let livePartnerCoachTimer = null;
+/**
+ * After last STT chunk, wait before coaching so mid-sentence fragments merge.
+ * ~1.5s silence = end of partner turn (user-tuned). Defer again if mic still hears speech.
+ */
+const LIVE_CHAT_COACH_PAUSE_MS = 1500;
+const LIVE_CHAT_COACH_PAUSE_LONG_MS = 1200;
+const LIVE_CHAT_COACH_AUDIO_SILENCE_MS = 1500;
 let confGen = 0;
 let confNextSeq = 0;
 let confNextCommitSeq = 0;
@@ -230,6 +307,7 @@ const cfg = () => ({
   level: 'C1',
   nativeLang: state.outputLang,
   targetLang: state.inputLang,
+  replyStyle: state.replyStyle === 'words' ? 'words' : 'phrases',
   presenterCues: state.cues,
   activeCueIndex: state.cueIdx,
 });
@@ -327,43 +405,33 @@ function syncControls() {
   const li = $('lang-input');
   const lo = $('lang-output');
   const mr = $('mic-role');
-  const rn = $('rescue-now');
   const tq = $('tg-quick');
-  const tb = $('tg-briefing');
   const mb = $('micbar');
+  const tgMode = TG_SUMMARY_MODES.has(state.screen);
   if (qs) qs.hidden = state.screen === 'presenter';
   if (li) li.value = state.inputLang;
   if (lo) lo.value = state.outputLang;
   if (mr) mr.hidden = state.screen !== 'conversation';
-  if (rn) rn.hidden = state.screen !== 'bridge';
   if (tq) {
-    tq.hidden = !((state.screen === 'conversation' || state.screen === 'conference') && state.history.length > 0);
-    tq.disabled = state.briefingBusy;
+    tq.hidden = !tgMode;
+    tq.disabled = state.briefingBusy || state.history.length === 0;
     tq.textContent = state.briefingBusy ? 'Sending…' : 'Summary → TG';
   }
-  if (tb) {
-    tb.disabled = state.briefingBusy;
-    tb.textContent = state.briefingBusy
-      ? 'Sending summary…'
-      : state.screen === 'conference'
-        ? 'Send Conference Summary'
-        : state.screen === 'conversation'
-          ? 'Send Live Chat Summary'
-          : 'Send Summary to Telegram';
-  }
   if (mb) mb.hidden = state.screen === 'presenter';
+  syncVoicePanel();
 
   const hud = $('hud');
   const pb = $('prompter-bar');
   const rb = $('rescue-bar');
+  const rsb = $('reply-style-bar');
   if (pb) pb.hidden = state.screen !== 'presenter';
-  if (rb) rb.hidden = state.screen !== 'bridge';
-  document.querySelectorAll('[data-rescue]').forEach((btn) => {
-    const active = Boolean(state.bridge && state.bridge !== 'clear' && btn.dataset.rescue === state.rescueIntent);
-    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    btn.disabled = state.busy;
+  if (rb) rb.hidden = true;
+  if (rsb) rsb.hidden = state.screen !== 'conversation';
+  document.querySelectorAll('[data-reply-style]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', btn.dataset.replyStyle === state.replyStyle ? 'true' : 'false');
   });
-  if (rn) rn.disabled = state.busy;
+  const rn = $('rescue-now');
+  if (rn) rn.hidden = true;
   if (hud) {
     if ((state.screen === 'conference' && state.confView === 'live') || state.screen === 'presenter') {
       hud.dataset.layout = 'prompter';
@@ -430,7 +498,6 @@ function render() {
       `Scenario: ${scenarioShort()} (tap cycle)`,
       `Input Lang: ${state.inputLang.toUpperCase()} (tap cycle)`,
       `Output Lang: ${state.outputLang.toUpperCase()} (tap cycle)`,
-      'Telegram: Send Session Summary',
     ];
     const start = Math.max(0, Math.min(state.hubCursor - 3, Math.max(0, items.length - 7)));
     nodes.push(
@@ -440,7 +507,7 @@ function render() {
           .map((t, i) => line(`${start + i === state.hubCursor ? '> ' : '  '}${t}`, `one ${start + i === state.hubCursor ? 'hot' : ''}`)),
       ),
     );
-    nodes.push(el('hfoot', state.toast || 'Up/Down move · Tap open/cycle/summary'));
+    nodes.push(el('hfoot', state.toast || 'Up/Down move · Tap open/cycle'));
   } else if (state.screen === 'conversation') {
     nodes.push(el('hline', `PARLEY · LIVE CHAT | ${micBadge()}${lat}${busy}`));
     let heardText = 'What they say appears here in full…';
@@ -463,17 +530,25 @@ function render() {
     nodes.push(heardBox);
     const replies = state.sugs.slice(0, 2);
     const hasReplies = replies.some(Boolean);
-    const placeholders = [
-      'Natural reply idea to keep chatting…',
-      'Well-structured follow-up in their language',
-    ];
+    const wordsMode = state.replyStyle === 'words';
+    const placeholders = wordsMode
+      ? ['cue, cue, cue — expand aloud…', 'other angle: cue, cue, cue…']
+      : ['Sharp complete reply to say next…', 'Strong alternate next line…'];
     nodes.push(
       box(
         replies.map((s, i) => line(`${i + 1}. ${s || placeholders[i]}`, hasReplies && s ? 'hot' : 'dim')),
         true,
       ),
     );
-    nodes.push(el('hfoot', state.toast || 'Tap refresh · Up Summary · Down clear · 2x Home'));
+    nodes.push(
+      el(
+        'hfoot',
+        state.toast ||
+          (livePartnerBuffer
+            ? 'Listening for more… pause to coach'
+            : `${wordsMode ? 'WORDS' : 'PHRASES'} · Tap refresh · Up Summary · Down clear · 2x Home`),
+      ),
+    );
   } else if (state.screen === 'conference') {
     const view = state.confView === 'live' ? 'LIVE' : 'SUMMARY';
     if (state.confView === 'takeaways') {
@@ -539,47 +614,44 @@ function render() {
     nodes.push(canvas);
     if (state.toast) nodes.push(el('hfoot', state.toast));
   } else if (state.screen === 'bridge') {
-    const intentCfg = RESCUE_INTENTS[state.rescueIntent] || RESCUE_INTENTS.panic;
     const isAssist = Boolean(state.bridge && state.bridge !== 'clear');
-    const hdrTag = isAssist ? intentCfg.badge : micBadge();
-    nodes.push(el('hline', `PARLEY · RESCUE | ${hdrTag}${lat}${busy}`));
+    nodes.push(el('hline', `PARLEY · COACH | ${isAssist ? 'LIVE' : micBadge()}${lat}${busy}`));
     if (state.bridge === null || state.bridge === 'clear') {
-      const bufCount = state.history.length;
       const lines = [
-        line(
-          state.bridge === 'clear'
-            ? '· clear · speech literal, staying out of your way'
-            : bufCount > 0
-              ? `Standby · ${bufCount} line${bufCount === 1 ? '' : 's'} buffered · zero clutter`
-              : 'Quiet standby — buffering recent speech…',
-          'dim',
-        ),
-        ...(state.heard ? [line(`Last: ${state.heard}`, 'dim one')] : []),
-        line('Tap click or choose an instant lifeline below.', 'dim'),
+        line('Classroom listen — translates speech and explains rare terms.', 'dim'),
+        ...(state.heard ? [line(`Heard: ${state.heard}`, 'dim one')] : []),
+        line('Speak or paste a line · Click refreshes the last card.', 'dim'),
       ];
       nodes.push(box(lines));
     } else {
+      if (state.heard) {
+        const heardBox = box(
+          [el('rescue-tag', 'HEARD'), line(state.heard, 'dim one')],
+          false,
+        );
+        heardBox.classList.add('conv-heard-box');
+        nodes.push(heardBox);
+      }
       const noteBox = box(
         [
-          el('rescue-tag', 'WHAT THEY MEANT'),
-          line(state.bridge.note || 'Idiom or nuance detected', 'hot conv-heard'),
+          el('rescue-tag', 'TRANSLATION'),
+          line(state.bridge.note || 'Translation', 'hot conv-heard'),
         ],
         false,
       );
       noteBox.classList.add('conv-heard-box');
       nodes.push(noteBox);
-      const sugs = (state.bridge.suggestions || []).slice(0, 2);
-      if (sugs.length) {
-        const labels = [intentCfg.slot1, intentCfg.slot2];
+      const tips = (state.bridge.suggestions || []).slice(0, 2);
+      if (tips.length) {
         nodes.push(
           box(
-            sugs.map((s, i) => line(`${labels[i] || `OPT ${i + 1}`}: ${s}`, 'hot')),
+            tips.map((s, i) => line(`TIP ${i + 1}: ${s}`, 'hot')),
             true,
           ),
         );
       }
     }
-    nodes.push(el('hfoot', state.toast || 'Tap Rescue · Up Summary · Down clear · 2x Home'));
+    nodes.push(el('hfoot', state.toast || 'Click refresh · Up Summary · Down clear · 2x Home'));
   }
   hud.replaceChildren(...nodes);
   syncControls();
@@ -631,16 +703,24 @@ async function streamCoach(utterance, signal) {
 function handleEvent(ev, t0) {
   switch (ev.type) {
     case 'start':
-      state.gloss = '';
-      state.sugs = ['', ''];
+      // Keep prior suggestions visible until the first new one arrives — avoids a blank HUD
+      // while MiniMax streams / purity filtering runs (looks like "about to write").
+      state.sugsPendingReset = true;
       state.bridge = null;
-      if (state.screen === 'conference') state.term = '';
+      if (state.screen === 'conference') {
+        state.gloss = '';
+        state.term = '';
+      }
       break;
     case 'gloss':
       state.gloss = ev.gloss;
       break;
     case 'suggestion':
       if (ev.index >= 1 && ev.index <= 2) {
+        if (state.sugsPendingReset) {
+          state.sugs = ['', ''];
+          state.sugsPendingReset = false;
+        }
         state.sugs[ev.index - 1] = ev.text;
         state.lastSugsAt = Date.now();
       }
@@ -664,8 +744,8 @@ function handleEvent(ev, t0) {
       $('m-total').textContent = total;
       state.lastLatency = total;
       if (state.screen === 'bridge' && state.bridge === null) state.bridge = 'clear';
-      if (state.screen === 'conversation' && !state.gloss && !state.sugs.some(Boolean)) {
-        toast('No coach reply — tap refresh to retry');
+      if (state.screen === 'conversation' && !state.sugs.some(Boolean)) {
+        toast(state.gloss ? 'Suggestions filtered — tap refresh' : 'No coach reply — tap refresh');
       }
       break;
     }
@@ -957,6 +1037,66 @@ function enqueueConferenceChunk(utterance, { speaker = 'other', record = true, s
   );
 }
 
+function clearLivePartnerBuffer({ keepHeard = false } = {}) {
+  if (livePartnerCoachTimer) {
+    clearTimeout(livePartnerCoachTimer);
+    livePartnerCoachTimer = null;
+  }
+  livePartnerBuffer = '';
+  if (!keepHeard) {
+    /* caller may manage heard */
+  }
+}
+
+function flushLivePartnerCoach() {
+  if (livePartnerCoachTimer) {
+    clearTimeout(livePartnerCoachTimer);
+    livePartnerCoachTimer = null;
+  }
+  const utterance = livePartnerBuffer.trim();
+  livePartnerBuffer = '';
+  if (!utterance) return;
+  void runTurn(utterance, { speaker: 'other', record: true });
+}
+
+/** True while the glasses mic still has live partner audio that has not gone quiet. */
+function livePartnerStillSpeaking() {
+  if (!dgActive) return false;
+  if (dgHasSpeech && dgSilenceMs < LIVE_CHAT_COACH_AUDIO_SILENCE_MS) return true;
+  // Fresh audio already buffered for the next STT chunk — keep waiting.
+  return dgTotalSamples >= 1600 && dgSilenceMs < LIVE_CHAT_COACH_AUDIO_SILENCE_MS;
+}
+
+function scheduleLivePartnerCoach() {
+  if (livePartnerCoachTimer) clearTimeout(livePartnerCoachTimer);
+  const pauseMs =
+    livePartnerBuffer.length >= 110 ? LIVE_CHAT_COACH_PAUSE_LONG_MS : LIVE_CHAT_COACH_PAUSE_MS;
+  livePartnerCoachTimer = setTimeout(() => {
+    livePartnerCoachTimer = null;
+    // Do not coach mid-sentence: if audio is still arriving, defer and keep merging STT.
+    if (livePartnerStillSpeaking()) {
+      state.interim = livePartnerBuffer ? `${livePartnerBuffer} …` : 'Listening for more…';
+      render();
+      scheduleLivePartnerCoach();
+      return;
+    }
+    flushLivePartnerCoach();
+  }, pauseMs);
+}
+
+/** Append partner speech in Live Chat; wait for a real pause before coaching so options use the full reply. */
+function ingestLivePartnerSpeech(spoken) {
+  const chunk = String(spoken || '').trim();
+  if (!chunk) return;
+  livePartnerBuffer = [livePartnerBuffer, chunk].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+  state.heard = livePartnerBuffer;
+  state.lastUtterance = livePartnerBuffer;
+  state.interim = livePartnerBuffer ? `${livePartnerBuffer} …` : '';
+  state.busy = false;
+  render();
+  scheduleLivePartnerCoach();
+}
+
 async function runTurn(text, { speaker = 'other', record = true, speakerTag = '', preserveHeard = false } = {}) {
   const utterance = text.trim();
   if (!utterance) return;
@@ -973,7 +1113,6 @@ async function runTurn(text, { speaker = 'other', record = true, speakerTag = ''
   }
   state.interim = '';
   if (record) {
-    if (state.screen === 'bridge') state.rescueIntent = 'decode';
     state.history.push({ speaker, text: utterance });
     state.history = state.history.slice(-12);
     logLine(
@@ -999,7 +1138,6 @@ async function runTurn(text, { speaker = 'other', record = true, speakerTag = ''
 }
 
 async function loadTakeaways() {
-  tour.telegram = true;
   const items = state.history.filter((h) => h.speaker === 'other');
   if (items.length === 0) {
     state.takeaways = { bullets: ['Nothing heard yet.'], questions: [] };
@@ -1026,102 +1164,40 @@ async function loadTakeaways() {
   }
 }
 
-async function refreshTelegramStatus() {
-  const dot = $('tg-dot');
-  try {
-    const res = await fetch('/api/telegram', { credentials: 'same-origin' });
-    if (!res.ok) {
-      $('tg-state').textContent = 'Telegram status unavailable';
-      if (dot) dot.dataset.tone = 'muted';
-      return;
-    }
-    const data = await res.json();
-    $('tg-state').textContent = data.configured
-      ? `Connected${data.botUsername ? ` (@${data.botUsername})` : ''}`
-      : 'Not configured (set TELEGRAM_BOT_TOKEN & CHAT_ID)';
-    if (dot) dot.dataset.tone = data.configured ? 'ok' : 'warn';
-  } catch {
-    $('tg-state').textContent = 'Telegram status unavailable';
-    if (dot) dot.dataset.tone = 'muted';
-  }
-}
-
-function appendPreviewSection(root, title, rows) {
-  if (!rows.length) return;
-  const sec = document.createElement('div');
-  sec.className = 'tg-preview-section';
-  const lbl = document.createElement('p');
-  lbl.className = 'tg-preview-label';
-  lbl.textContent = title;
-  const ul = document.createElement('ul');
-  ul.className = 'tg-preview-list';
-  for (const row of rows) {
-    const li = document.createElement('li');
-    if (typeof row === 'string') {
-      li.textContent = row;
-    } else {
-      const strong = document.createElement('strong');
-      strong.textContent = row.name;
-      li.append(strong);
-      if (row.meta) {
-        const span = document.createElement('span');
-        span.className = 'tg-contact-meta';
-        span.textContent = row.meta;
-        li.append(span);
-      }
-    }
-    ul.append(li);
-  }
-  sec.append(lbl, ul);
-  root.append(sec);
-}
-
-function renderBriefingPreview() {
-  const boxEl = $('tg-preview');
-  if (!boxEl) return;
-  const item = state.lastBriefing;
-  if (!item || !item.briefing) {
-    boxEl.hidden = true;
-    boxEl.replaceChildren();
+async function sendBriefing() {
+  if (!TG_SUMMARY_MODES.has(state.screen)) {
+    toast('Telegram summary is for Live Chat, Conference, or Coach');
     return;
   }
-  const b = item.briefing;
-  const head = document.createElement('div');
-  head.className = 'tg-preview-head';
-  const title = document.createElement('p');
-  title.className = 'tg-preview-title';
-  title.textContent = b.title || 'Session Summary';
-  const badge = document.createElement('span');
-  badge.className = 'tg-preview-badge';
-  badge.textContent = item.telegramSent && item.messageId ? `Sent #${item.messageId}` : 'Extracted';
-  head.append(title, badge);
-
-  const tempRoot = document.createDocumentFragment();
-  tempRoot.append(head);
-
-  appendPreviewSection(tempRoot, 'Summary', (b.summary || []).slice(0, 5));
-  const contacts = (b.contacts || []).slice(0, 8).map((c) => {
-    const affil = [c.role, c.company].filter(Boolean).join(' @ ') || c.roleOrCompany || '';
-    const meta = [affil ? ` — ${affil}` : '', c.contact ? ` · ${c.contact}` : ''].join('');
-    return { name: c.name, meta };
-  });
-  appendPreviewSection(tempRoot, 'People, Companies & Roles', contacts);
-  appendPreviewSection(tempRoot, 'Key Details', (b.highlights || []).slice(0, 6));
-  appendPreviewSection(tempRoot, 'Action Items', (b.actionItems || []).slice(0, 6));
-  if (Array.isArray(b.keyTerms) && b.keyTerms.length > 0) {
-    appendPreviewSection(tempRoot, 'Key Terms', [b.keyTerms.slice(0, 8).join(' · ')]);
-  }
-  boxEl.replaceChildren(tempRoot);
-  boxEl.hidden = false;
-}
-
-async function sendBriefing({ openTab = false } = {}) {
   tour.telegram = true;
   if (state.briefingBusy) return;
   if (!state.history.length) {
     toast('Speak or enter turns first');
     render();
     return;
+  }
+  if (!tg.link) {
+    if (!tg.bot) {
+      toast('Telegram bot unavailable right now');
+      return;
+    }
+    if (tg.linking) return;
+    // Open synchronously inside the click so popup blockers allow it.
+    const nonce = newLinkNonce();
+    window.open(`https://t.me/${tg.bot}?start=${nonce}`, '_blank', 'noopener');
+    tg.linking = true;
+    state.briefingBusy = true;
+    toast('Tap START in Telegram to get your summary…');
+    render();
+    const linked = await waitForTelegramLink(nonce);
+    tg.linking = false;
+    state.briefingBusy = false;
+    if (!linked) {
+      toast('Telegram not connected — tap Summary → TG again');
+      render();
+      return;
+    }
+    toast(`Telegram connected${tg.name ? ` · ${tg.name}` : ''}`);
   }
   state.briefingBusy = true;
   toast('Extracting summary…');
@@ -1131,9 +1207,13 @@ async function sendBriefing({ openTab = false } = {}) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'same-origin',
-      body: JSON.stringify({ action: 'briefing', history: state.history, config: cfg() }),
+      body: JSON.stringify({ action: 'briefing', history: state.history, config: cfg(), link: tg.link }),
     });
     const data = await res.json();
+    if (res.status === 409 && data.relink) {
+      saveTgLink('', '');
+      throw new Error('Telegram link expired — tap Summary → TG to reconnect');
+    }
     if (!res.ok) throw new Error(data.error || 'Summary failed');
     const b = data.briefing;
     state.lastBriefing = {
@@ -1142,22 +1222,13 @@ async function sendBriefing({ openTab = false } = {}) {
       telegramSent: Boolean(data.telegramSent),
       mode: state.screen,
     };
-    renderBriefingPreview();
-    logLine('you', `Summary: ${b.title}`);
-    (b.summary || []).forEach((s) => logLine('other', `• ${s}`));
+    logLine('you', `Summary → TG: ${b.title}`);
     (b.contacts || []).forEach((c) => {
       const affil = [c.role, c.company].filter(Boolean).join(' @ ') || c.roleOrCompany || '';
       logLine('other', `Person: ${c.name}${affil ? ` (${affil})` : ''}${c.contact ? ` — ${c.contact}` : ''}`);
     });
     (b.highlights || []).forEach((h) => logLine('other', `Detail: ${h}`));
-    (b.actionItems || []).forEach((a) => logLine('other', `Action: ${a}`));
-    toast(data.telegramSent ? `Summary sent to Telegram (#${data.messageId})` : 'Summary extracted');
-    if (openTab) {
-      mobileTab = 'tg-panel';
-      syncMobileTabs();
-      const panel = $('tg-panel');
-      if (panel) panel.open = true;
-    }
+    toast(data.telegramSent ? `Summary sent to your Telegram${tg.name ? ` (${tg.name})` : ''}` : 'Summary extracted');
   } catch (e) {
     toast(e.message || 'Summary failed');
     logLine('err', e.message || 'Summary failed');
@@ -1165,6 +1236,279 @@ async function sendBriefing({ openTab = false } = {}) {
     state.briefingBusy = false;
     render();
   }
+}
+
+function voiceFilterActive() {
+  return Boolean(voiceProfile?.print?.length && voiceProfile.enabled !== false);
+}
+
+function syncVoicePanel() {
+  const enabled = $('voice-enabled');
+  const status = $('voice-status');
+  const clearBtn = $('voice-clear');
+  const enrollBtn = $('voice-enroll');
+  const meter = $('voice-enroll-meter');
+  if (!status || !clearBtn || !enrollBtn) return;
+
+  if (enabled) enabled.checked = Boolean(voiceProfile?.print?.length);
+  clearBtn.disabled = !voiceProfile || voiceEnrolling;
+  enrollBtn.disabled = voiceEnrolling;
+  enrollBtn.textContent = voiceEnrolling ? 'Enrolling…' : voiceProfile ? 'Re-enroll' : 'Enroll voice';
+
+  const phraseEl = $('voice-passphrase');
+  if (phraseEl && phraseEl.textContent.trim() !== ENROLL_PASSPHRASE) {
+    phraseEl.textContent = ENROLL_PASSPHRASE;
+  }
+  if (voiceEnrolling) {
+    const elapsed = Date.now() - voiceEnrollStartedAt;
+    if (meter) meter.style.inlineSize = `${Math.min(100, (elapsed / ENROLL_MS) * 100)}%`;
+    status.textContent = `Listening for the line… ${Math.max(0, Math.ceil((ENROLL_MS - elapsed) / 1000))}s left (finishes early when heard).`;
+  } else if (voiceProfile?.print?.length) {
+    if (meter) meter.style.inlineSize = '100%';
+    const when = voiceProfile.enrolledAt ? new Date(voiceProfile.enrolledAt).toLocaleString() : 'saved';
+    status.textContent = `Profile saved · filter ${DEFAULT_THRESHOLD.toFixed(2)} · ${when}`;
+  } else {
+    if (meter) meter.style.inlineSize = '0%';
+    status.textContent = 'No voiceprint yet — tap Enroll and read the English line.';
+  }
+}
+
+function stopVoiceEnrollCapture() {
+  try { voiceEnrollProcessor?.disconnect(); } catch { /* ignore */ }
+  voiceEnrollProcessor = null;
+  if (voiceEnrollCtx) {
+    void voiceEnrollCtx.close().catch(() => undefined);
+    voiceEnrollCtx = null;
+  }
+  if (voiceEnrollStream) {
+    voiceEnrollStream.getTracks().forEach((t) => t.stop());
+    voiceEnrollStream = null;
+  }
+  voiceEnrollChunks = [];
+  voiceEnrolling = false;
+  voiceEnrollPhraseCheckInFlight = false;
+}
+
+function sessionUnlocked() {
+  const app = $('app');
+  return Boolean(app && !app.hidden);
+}
+
+function mergeVoiceEnrollPcm() {
+  const total = voiceEnrollChunks.reduce((n, c) => n + c.length, 0);
+  const pcm = new Float32Array(total);
+  let o = 0;
+  for (const c of voiceEnrollChunks) {
+    pcm.set(c, o);
+    o += c.length;
+  }
+  return pcm;
+}
+
+async function transcribeEnrollPcm(pcm) {
+  const res = await fetch('/api/stt?lang=en', {
+    method: 'POST',
+    headers: { 'Content-Type': 'audio/wav' },
+    credentials: 'same-origin',
+    body: encodePcm16kWav(pcm),
+  });
+  if (res.status === 401) {
+    showGate('Session expired. Enter the access code again.');
+    throw new Error('unauthorized');
+  }
+  if (res.status === 503) throw new Error('Speech service unavailable');
+  if (!res.ok) throw new Error('STT failed');
+  const data = await res.json();
+  return Array.isArray(data.utterances)
+    ? data.utterances.map((u) => u.text).join(' ').trim()
+    : String(data.text || data.transcript || '').trim();
+}
+
+function saveVoiceEnrollProfile(pcm, match) {
+  const { print, frames, peakRms, pitchHz } = extractVoiceprint(pcm, TARGET_SR);
+  if (!print) {
+    toast(`Enroll failed — speak louder (frames=${frames}, rms=${peakRms.toFixed(3)})`);
+    syncVoicePanel();
+    return false;
+  }
+  voiceProfile = saveVoiceProfile({
+    version: 1,
+    enabled: true,
+    threshold: DEFAULT_THRESHOLD,
+    print: Array.from(print),
+    pitchHz,
+    enrolledAt: new Date().toISOString(),
+    frames,
+    passphraseScore: Number(match.score.toFixed(3)),
+  });
+  tour.voice = true;
+  toast(`Voice profile saved · phrase ${Math.round(match.score * 100)}% · filter ${DEFAULT_THRESHOLD.toFixed(2)}`);
+  logLine(
+    'you',
+    `Voiceprint enrolled (${frames} frames, pitch ${pitchHz ? `${Math.round(pitchHz)} Hz` : 'n/a'}, phrase ${Math.round(match.score * 100)}%, threshold ${DEFAULT_THRESHOLD.toFixed(2)})`,
+  );
+  syncVoicePanel();
+  return true;
+}
+
+async function startVoiceEnroll() {
+  if (!sessionUnlocked()) {
+    toast('Enter the session code first');
+    return;
+  }
+  if (voiceEnrolling) return;
+  if (state.micOn) stopMic();
+  try {
+    voiceEnrollStream = await navigator.mediaDevices.getUserMedia({
+      audio: { ...MIC_CONSTRAINTS },
+    });
+  } catch {
+    toast('Microphone permission denied');
+    return;
+  }
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  voiceEnrollCtx = new Ctx();
+  if (voiceEnrollCtx.state === 'suspended') await voiceEnrollCtx.resume().catch(() => undefined);
+  const source = voiceEnrollCtx.createMediaStreamSource(voiceEnrollStream);
+  voiceEnrollProcessor = voiceEnrollCtx.createScriptProcessor(4096, 1, 1);
+  const mute = voiceEnrollCtx.createGain();
+  mute.gain.value = 0;
+  voiceEnrollChunks = [];
+  voiceEnrolling = true;
+  voiceEnrollStartedAt = Date.now();
+  voiceEnrollLastPhraseCheckAt = 0;
+  voiceEnrollPhraseCheckInFlight = false;
+  voiceEnrollGen += 1;
+  const gen = voiceEnrollGen;
+  syncVoicePanel();
+  toast('Read the English line — finishes as soon as it is heard (max 10s)');
+
+  voiceEnrollProcessor.onaudioprocess = (ev) => {
+    if (!voiceEnrolling || !voiceEnrollCtx || gen !== voiceEnrollGen) return;
+    const mono = downsampleToTarget(ev.inputBuffer.getChannelData(0), voiceEnrollCtx.sampleRate, TARGET_SR);
+    voiceEnrollChunks.push(Float32Array.from(mono));
+    syncVoicePanel();
+    const elapsed = Date.now() - voiceEnrollStartedAt;
+    if (elapsed >= ENROLL_MS) {
+      finishVoiceEnroll();
+      return;
+    }
+    void maybeEarlyFinishEnroll(gen);
+  };
+  source.connect(voiceEnrollProcessor);
+  voiceEnrollProcessor.connect(mute);
+  mute.connect(voiceEnrollCtx.destination);
+}
+
+/** Poll Deepgram during enroll; stop as soon as the passphrase is confirmed. */
+async function maybeEarlyFinishEnroll(gen) {
+  if (!voiceEnrolling || gen !== voiceEnrollGen || voiceEnrollPhraseCheckInFlight) return;
+  const elapsed = Date.now() - voiceEnrollStartedAt;
+  if (elapsed < ENROLL_EARLY_CHECK_AFTER_MS) return;
+  if (Date.now() - voiceEnrollLastPhraseCheckAt < ENROLL_EARLY_CHECK_EVERY_MS) return;
+  const pcm = mergeVoiceEnrollPcm();
+  if (pcm.length < TARGET_SR * 2) return;
+
+  voiceEnrollLastPhraseCheckAt = Date.now();
+  voiceEnrollPhraseCheckInFlight = true;
+  try {
+    const transcript = await transcribeEnrollPcm(pcm);
+    if (!voiceEnrolling || gen !== voiceEnrollGen) return;
+    const match = scorePassphraseMatch(transcript, ENROLL_PASSPHRASE);
+    if (!match.ok) return;
+    // Phrase heard early — capture current buffer and save without waiting for the 10s cap.
+    const finalPcm = mergeVoiceEnrollPcm();
+    stopVoiceEnrollCapture();
+    saveVoiceEnrollProfile(finalPcm, match);
+  } catch (e) {
+    if (e?.message === 'unauthorized') {
+      stopVoiceEnrollCapture();
+      syncVoicePanel();
+    }
+    // Transient STT errors: keep recording until max window / next poll.
+  } finally {
+    voiceEnrollPhraseCheckInFlight = false;
+  }
+}
+
+function finishVoiceEnroll() {
+  if (!voiceEnrolling) return;
+  const pcm = mergeVoiceEnrollPcm();
+  stopVoiceEnrollCapture();
+  void verifyAndSaveVoiceEnroll(pcm);
+}
+
+/**
+ * End-of-window confirmation via Deepgram. Fail closed if the phrase was never heard.
+ */
+async function verifyAndSaveVoiceEnroll(pcm) {
+  const status = $('voice-status');
+  if (status) status.textContent = 'Checking enrollment phrase with Deepgram…';
+  toast('Verifying you said the English line…');
+
+  let transcript = '';
+  try {
+    transcript = await transcribeEnrollPcm(pcm);
+  } catch (e) {
+    if (e?.message === 'unauthorized') {
+      syncVoicePanel();
+      return;
+    }
+    toast(e?.message === 'Speech service unavailable' ? 'Speech service unavailable — enroll aborted' : 'Could not verify phrase — try again');
+    syncVoicePanel();
+    return;
+  }
+
+  const match = scorePassphraseMatch(transcript, ENROLL_PASSPHRASE);
+  if (!match.ok) {
+    const heard = transcript ? `Heard: “${transcript.slice(0, 80)}${transcript.length > 80 ? '…' : ''}”` : 'Heard nothing clear.';
+    toast(`Phrase not detected (${Math.round(match.score * 100)}%) — read the line again`);
+    logLine('err', `Voice enroll rejected · score=${match.score.toFixed(2)} · anchors=${match.anchorsHit} · ${heard}`);
+    if (status) {
+      status.textContent = `Phrase not detected — ${heard} Read the English line and tap Enroll again.`;
+    }
+    syncVoicePanel();
+    return;
+  }
+
+  saveVoiceEnrollProfile(pcm, match);
+}
+
+function clearSavedVoiceProfile() {
+  if (!sessionUnlocked()) {
+    toast('Enter the session code first');
+    return;
+  }
+  stopVoiceEnrollCapture();
+  clearVoiceProfile();
+  voiceProfile = null;
+  tour.voice = false;
+  toast('Voice profile deleted');
+  syncVoicePanel();
+}
+
+/**
+ * Remove the enrolled voice from a 16 kHz chunk window by window.
+ * Returns the audio to send (the original chunk when nothing matched), or null when only you spoke.
+ */
+function filterSelfVoice(pcm16k) {
+  if (!voiceFilterActive() || !pcm16k?.length) return pcm16k;
+  const r = stripSelfVoice(pcm16k, voiceProfile);
+  if (r.droppedSelf === 0) return pcm16k;
+  const total = r.windows.length;
+  if (r.keptVoiced === 0) {
+    logLine('you', `Voice filter · dropped ${r.droppedSelf}/${total} windows (you)`);
+    return null;
+  }
+  logLine('you', `Voice filter · dropped ${r.droppedSelf}/${total} windows (you), kept partner`);
+  return r.kept;
+}
+
+function usesDeepgramMic() {
+  return (
+    (state.screen === 'conference' || (state.screen === 'conversation' && voiceFilterActive())) &&
+    Boolean(navigator.mediaDevices?.getUserMedia)
+  );
 }
 
 function getPrompterLines() {
@@ -1241,17 +1585,19 @@ function togglePrompter() {
   render();
 }
 
-function triggerRescueNow(intent = 'panic') {
-  const key = Object.hasOwn(RESCUE_INTENTS, intent) ? intent : 'panic';
-  const cfgIntent = RESCUE_INTENTS[key];
-  state.rescueIntent = key;
-  const recentBuffer = state.history
-    .slice(-3)
-    .map((h) => `${h.speaker === 'self' ? 'You' : 'Partner'}: ${h.text}`)
-    .join(' | ');
-  const contextText = recentBuffer || state.lastUtterance || cfgIntent.fallback;
-  const prompt = `Rescue intent [${key}]: ${cfgIntent.directive} Recent speech: ${contextText}`;
-  void runTurn(prompt, { record: false, preserveHeard: true });
+/** Re-run Coach on the last heard partner line. */
+function refreshCoachCard() {
+  const last =
+    state.lastUtterance ||
+    [...state.history].reverse().find((h) => h.speaker === 'other')?.text ||
+    '';
+  if (!last.trim()) {
+    toast('Nothing to translate yet');
+    return;
+  }
+  state.bridge = null;
+  toast('Refreshing Coach…');
+  void runTurn(last, { record: false, preserveHeard: true });
 }
 
 function resetScreenState() {
@@ -1303,14 +1649,20 @@ function openMode(modeId) {
   resetScreenState();
   tour.mode = true;
   logLine('you', `Opened ${mode.label}`);
+  clearLivePartnerBuffer();
   if (wasMicOn && mode.id === 'presenter') {
     stopMic();
     return;
   }
-  if (wasMicOn && (prevScreen === 'conference') !== (mode.id === 'conference')) {
-    stopMic();
-    void startMic();
-    return;
+  if (wasMicOn) {
+    const prevNeedsDg =
+      prevScreen === 'conference' || (prevScreen === 'conversation' && voiceFilterActive());
+    const nextNeedsDg = usesDeepgramMic();
+    if (prevNeedsDg !== nextNeedsDg || prevScreen === 'conference' || mode.id === 'conference') {
+      stopMic();
+      void startMic();
+      return;
+    }
   }
   render();
 }
@@ -1319,7 +1671,7 @@ function gesture(kind) {
   pulseGesture(kind);
   const s = state.screen;
   if (s === 'hub') {
-    const count = MODES.length + 4;
+    const count = MODES.length + 3;
     if (kind === 'up') state.hubCursor = (state.hubCursor - 1 + count) % count;
     else if (kind === 'down') state.hubCursor = (state.hubCursor + 1) % count;
     else if (kind === 'click') {
@@ -1337,9 +1689,6 @@ function gesture(kind) {
       } else if (state.hubCursor === MODES.length + 2) {
         const nextIdx = (LANG_CODES.indexOf(state.outputLang) + 1) % LANG_CODES.length;
         state.outputLang = LANG_CODES[nextIdx];
-      } else {
-        void sendBriefing();
-        return;
       }
     }
     render();
@@ -1362,6 +1711,8 @@ function gesture(kind) {
       void sendBriefing();
       return;
     } else if (kind === 'down') {
+      clearLivePartnerBuffer();
+      abortCtl?.abort();
       state.heard = '';
       state.interim = '';
       state.gloss = '';
@@ -1427,12 +1778,15 @@ function gesture(kind) {
     }
   } else if (s === 'bridge') {
     if (kind === 'click') {
-      triggerRescueNow();
+      refreshCoachCard();
       return;
     } else if (kind === 'up') {
       void sendBriefing();
       return;
-    } else state.bridge = null;
+    } else if (kind === 'down') {
+      state.bridge = null;
+      toast('Cleared');
+    }
   }
   render();
 }
@@ -1478,14 +1832,20 @@ function handleFinalSpeech(spoken) {
     state.history = state.history.slice(-12);
     logLine('you', `You: ${spoken}`);
     toast('Heard you — waiting for partner');
-  } else if (state.screen !== 'conference' && isSelfEcho(spoken)) {
+    return;
+  }
+  if (state.screen !== 'conference' && isSelfEcho(spoken)) {
     state.history.push({ speaker: 'self', text: spoken });
     state.history = state.history.slice(-12);
     logLine('you', `You (ignored echo): ${spoken}`);
     toast('Heard you — waiting for partner');
-  } else {
-    void runTurn(spoken);
+    return;
   }
+  if (state.screen === 'conversation') {
+    ingestLivePartnerSpeech(spoken);
+    return;
+  }
+  void runTurn(spoken);
 }
 
 function downsampleTo16k(inputFloat32, inputRate) {
@@ -1515,22 +1875,38 @@ function flushDeepgramChunk(force = false) {
 
   if (!hadSpeech || sampleCount < (force ? 3200 : 8000)) return;
 
-  const merged = new Float32Array(sampleCount);
+  const raw = new Float32Array(sampleCount);
   let offset = 0;
   for (const c of chunks) {
-    merged.set(c, offset);
+    raw.set(c, offset);
     offset += c.length;
   }
 
+  const merged = state.micRole === 'self' ? null : filterSelfVoice(raw);
+  if (!merged) {
+    if (state.micRole === 'self') {
+      toast('Heard you — waiting for partner');
+    } else {
+      toast('Filtered your voice — waiting for partner');
+    }
+    confListeningNote = dgActive ? 'Listening…' : '';
+    render();
+    return;
+  }
+
+  const isConference = state.screen === 'conference';
   const gen = confGen;
   const seq = confNextSeq;
-  confNextSeq += 1;
+  if (isConference) confNextSeq += 1;
   const wav = encodeWav(merged);
   const lang = state.inputLang;
 
   confInFlight += 1;
-  state.busy = true;
-  render();
+  // Live Chat STT must stay non-blocking so HUD text updates feel instant.
+  if (isConference) {
+    state.busy = true;
+    render();
+  }
 
   void (async () => {
     let sttTimedOutOrDone = false;
@@ -1543,13 +1919,13 @@ function flushDeepgramChunk(force = false) {
       });
       if (res.status === 401) {
         showGate('Session expired. Enter the access code again.');
-        commitConferenceSlot(gen, seq, [], '');
+        if (isConference) commitConferenceSlot(gen, seq, [], '');
         sttTimedOutOrDone = true;
         return;
       }
       if (res.status === 503) {
         logLine('err', 'Deepgram unavailable — switched to browser speech recognition');
-        commitConferenceSlot(gen, seq, [], '');
+        if (isConference) commitConferenceSlot(gen, seq, [], '');
         sttTimedOutOrDone = true;
         if (dgActive) {
           stopConferenceDeepgramMic(false);
@@ -1559,28 +1935,34 @@ function flushDeepgramChunk(force = false) {
       }
       if (!res.ok) {
         logLine('err', 'Deepgram chunk transcription failed.');
-        commitConferenceSlot(gen, seq, [], '');
+        if (isConference) commitConferenceSlot(gen, seq, [], '');
         sttTimedOutOrDone = true;
         return;
       }
       const { utterances } = await res.json();
       const transcript = Array.isArray(utterances) ? utterances.map((u) => u.text).join(' ').trim() : '';
       if (!transcript) {
-        commitConferenceSlot(gen, seq, [], '');
+        if (isConference) commitConferenceSlot(gen, seq, [], '');
         sttTimedOutOrDone = true;
         return;
       }
       sttTimedOutOrDone = true;
-      await enqueueConferenceChunk(transcript, { record: true }, { gen, seq });
+      if (isConference) {
+        await enqueueConferenceChunk(transcript, { record: true }, { gen, seq });
+      } else {
+        handleFinalSpeech(transcript);
+      }
     } catch (e) {
       if (!sttTimedOutOrDone) {
         logLine('err', e?.message || 'Deepgram chunk failed');
-        commitConferenceSlot(gen, seq, [], '');
+        if (isConference) commitConferenceSlot(gen, seq, [], '');
       }
     } finally {
       confInFlight = Math.max(0, confInFlight - 1);
-      state.busy = confInFlight > 0;
-      render();
+      if (isConference) {
+        state.busy = confInFlight > 0;
+        render();
+      }
     }
   })();
 }
@@ -1610,17 +1992,17 @@ function stopConferenceDeepgramMic(flushRemaining = true) {
   }
 }
 
-async function startConferenceDeepgramMic() {
+async function startDeepgramMic() {
   try {
     dgStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      audio: { ...MIC_CONSTRAINTS },
     });
   } catch (e) {
     logLine('err', e?.message || 'Microphone permission denied.');
     stopMic();
     return;
   }
-  if (state.screen !== 'conference') {
+  if (!usesDeepgramMic()) {
     dgStream.getTracks().forEach((t) => t.stop());
     dgStream = null;
     startSpeechRecognitionMic();
@@ -1672,19 +2054,29 @@ async function startConferenceDeepgramMic() {
     dgTotalSamples += mono.length;
     const bufferedMs = (dgTotalSamples / 16000) * 1000;
     const now = performance.now();
-    if (now - dgLastNoteAt > 300) {
+    const isLiveChat = state.screen === 'conversation';
+    if (now - dgLastNoteAt > (isLiveChat ? 180 : 300)) {
       dgLastNoteAt = now;
       confListeningNote = `Listening · Deepgram live (${(bufferedMs / 1000).toFixed(1)}s)`;
       if (state.screen === 'conference' && state.confOffset === 0) render();
+      else if (isLiveChat) {
+        state.interim = livePartnerBuffer
+          ? `${livePartnerBuffer} …`
+          : `Listening… ${(bufferedMs / 1000).toFixed(1)}s`;
+        render();
+      }
     }
 
-    if (
-      (bufferedMs >= 2200 && dgSilenceMs >= 420) ||
-      (bufferedMs >= 4500 && dgSilenceMs >= 120) ||
-      bufferedMs >= 6000
-    ) {
-      flushDeepgramChunk(false);
-    }
+    // Live Chat: require ~1.5s silence before STT so mid-clause breaths do not cut the dialogue.
+    // Conference: keep prior snappy continuous-translation cadence.
+    const shouldFlush = isLiveChat
+      ? (bufferedMs >= 1000 && dgSilenceMs >= 1500) ||
+        (bufferedMs >= 2800 && dgSilenceMs >= 1200) ||
+        bufferedMs >= 9000
+      : (bufferedMs >= 2200 && dgSilenceMs >= 420) ||
+        (bufferedMs >= 4500 && dgSilenceMs >= 120) ||
+        bufferedMs >= 6000;
+    if (shouldFlush) flushDeepgramChunk(false);
   };
 
   dgSource.connect(dgProcessor);
@@ -1694,7 +2086,11 @@ async function startConferenceDeepgramMic() {
   state.micOn = true;
   $('mic').setAttribute('aria-pressed', 'true');
   $('mic').textContent = '■ Glasses mic: on';
-  $('input-note').textContent = `Listening live with Deepgram Nova-3 (${state.inputLang.toUpperCase()}). Speak continuously — translating in real time.`;
+  const filterNote = voiceFilterActive() ? ` · voice filter ${DEFAULT_THRESHOLD.toFixed(2)}` : '';
+  $('input-note').textContent =
+    state.screen === 'conference'
+      ? `Listening live with Deepgram Nova-3 (${state.inputLang.toUpperCase()})${filterNote}. Speak continuously.`
+      : `Listening with Deepgram (${state.inputLang.toUpperCase()})${filterNote}. Partner speech runs the coach.`;
   const echo = $('bezel-input');
   if (echo) echo.textContent = 'MIC ON';
   render();
@@ -1704,6 +2100,8 @@ function stopMic() {
   state.micOn = false;
   if (dgActive || dgStream) stopConferenceDeepgramMic(true);
   recognition?.stop();
+  if (livePartnerBuffer.trim()) flushLivePartnerCoach();
+  else clearLivePartnerBuffer();
   $('mic').setAttribute('aria-pressed', 'false');
   $('mic').textContent = '🎙 Glasses mic: off';
   const echo = $('bezel-input');
@@ -1775,8 +2173,8 @@ function startSpeechRecognitionMic() {
 }
 
 function startMic() {
-  if (state.screen === 'conference' && navigator.mediaDevices?.getUserMedia) {
-    void startConferenceDeepgramMic();
+  if (usesDeepgramMic()) {
+    void startDeepgramMic();
     return;
   }
   startSpeechRecognitionMic();
@@ -1855,8 +2253,11 @@ async function handleFile(file) {
 
 function showGate(msg) {
   stopMic();
+  if (voiceEnrolling) stopVoiceEnrollCapture();
   $('gate').hidden = false;
   $('app').hidden = true;
+  const voiceDock = $('voice-dock');
+  if (voiceDock) voiceDock.hidden = true;
   setStatus('No session');
   if (msg) {
     const e = $('gate-error');
@@ -1867,15 +2268,29 @@ function showGate(msg) {
 function showApp() {
   $('gate').hidden = true;
   $('app').hidden = false;
+  const voiceDock = $('voice-dock');
+  if (voiceDock) voiceDock.hidden = false;
   setStatus('Emulator ready');
-  void refreshTelegramStatus();
+  syncVoicePanel();
   render();
+  void loadTelegramBot();
 }
 async function checkSession() {
   try {
     const res = await fetch('/api/auth', { credentials: 'same-origin' });
     const data = await res.json();
-    if (data.authenticated) showApp();
+    if (data.authenticated) {
+      showApp();
+      return;
+    }
+    // Public demo: code-less session while the backend's open-access switch is on.
+    const anon = await fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ anonymous: true }),
+    });
+    if (anon.ok) showApp();
     else showGate();
   } catch {
     showGate('Could not reach the server.');
@@ -1937,8 +2352,11 @@ $('say-form').addEventListener('submit', (e) => {
   $('say').value = '';
   void runTurn(t);
 });
-$('tg-briefing').addEventListener('click', () => void sendBriefing());
-$('tg-quick')?.addEventListener('click', () => void sendBriefing({ openTab: true }));
+$('tg-quick')?.addEventListener('click', () => void sendBriefing());
+$('voice-enroll')?.addEventListener('click', () => {
+  void startVoiceEnroll();
+});
+$('voice-clear')?.addEventListener('click', () => clearSavedVoiceProfile());
 document.querySelectorAll('[data-gesture]').forEach((b) => b.addEventListener('click', () => gesture(b.dataset.gesture)));
 document.querySelectorAll('.mode-pills [data-mode]').forEach((b) => b.addEventListener('click', () => openMode(b.dataset.mode)));
 $('lang-input')?.addEventListener('change', (e) => {
@@ -1971,36 +2389,17 @@ $('lang-swap')?.addEventListener('click', () => {
   render();
 });
 
-const MOBILE_TAB_IDS = ['test-inputs', 'tg-panel', 'script-panel', 'log-panel'];
-let mobileTab = null;
-
-function syncMobileTabs() {
-  document.querySelectorAll('.mobile-tabs [data-tab]').forEach((btn) => {
-    const active = btn.dataset.tab === mobileTab;
-    btn.setAttribute('aria-selected', active ? 'true' : 'false');
-  });
-  for (const id of MOBILE_TAB_IDS) {
-    const panel = $(id);
-    if (!panel) continue;
-    if (id === mobileTab) {
-      panel.dataset.mobileOpen = 'true';
-      panel.open = true;
-    } else {
-      delete panel.dataset.mobileOpen;
+document.querySelectorAll('[data-reply-style]').forEach((b) =>
+  b.addEventListener('click', () => {
+    const next = b.dataset.replyStyle === 'words' ? 'words' : 'phrases';
+    if (state.replyStyle === next) return;
+    state.replyStyle = next;
+    toast(next === 'words' ? 'Style: Words (comma cues)' : 'Style: Phrases (full lines)');
+    render();
+    if (state.lastUtterance && state.screen === 'conversation') {
+      void runTurn(state.lastUtterance, { speaker: 'other', record: false, preserveHeard: true });
     }
-  }
-}
-
-document.querySelectorAll('.mobile-tabs [data-tab]').forEach((btn) =>
-  btn.addEventListener('click', () => {
-    const id = btn.dataset.tab;
-    mobileTab = mobileTab === id ? null : id;
-    syncMobileTabs();
   }),
-);
-$('rescue-now')?.addEventListener('click', () => triggerRescueNow('panic'));
-document.querySelectorAll('[data-rescue]').forEach((b) =>
-  b.addEventListener('click', () => triggerRescueNow(b.dataset.rescue)),
 );
 $('prompter-play')?.addEventListener('click', () => togglePrompter());
 $('prompter-reset')?.addEventListener('click', () => {
@@ -2010,15 +2409,12 @@ $('prompter-reset')?.addEventListener('click', () => {
   render();
 });
 $('prompter-edit')?.addEventListener('click', () => {
-  if (window.matchMedia('(max-width: 760px)').matches) {
-    mobileTab = mobileTab === 'script-panel' ? null : 'script-panel';
-    syncMobileTabs();
-    if (mobileTab === 'script-panel') $('cues')?.focus();
-  } else {
-    const panel = $('script-panel');
-    if (panel) panel.open = true;
-    $('cues')?.focus();
+  const panel = $('script-panel');
+  if (panel) {
+    panel.open = true;
+    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
+  $('cues')?.focus();
 });
 document.querySelectorAll('[data-speed]').forEach((b) =>
   b.addEventListener('click', () => {
@@ -2054,6 +2450,5 @@ document.addEventListener('keydown', (e) => {
 });
 
 syncMicRoleButton();
-syncMobileTabs();
 render();
 void checkSession();

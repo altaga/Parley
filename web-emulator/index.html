@@ -42,10 +42,10 @@
       </div>
       <p class="muted gate-copy">Keep eye contact in live conversations and technical conferences. Enter the session code to test the 576×288 HUD and live AI pipeline.</p>
       <ul class="cap-list" aria-label="Included capabilities">
-        <li><strong>4 Glasses Modes</strong><span>Live Chat, Conference, Teleprompter, Rescue</span></li>
+        <li><strong>4 Glasses Modes</strong><span>Live Chat, Conference, Teleprompter, Coach</span></li>
         <li><strong>4-Gesture Input</strong><span>Up, down, click, double-click</span></li>
         <li><strong>Deepgram + MiniMax</strong><span>Real streaming STT &amp; replies</span></li>
-        <li><strong>Telegram Summaries</strong><span>Recaps with names, companies &amp; roles</span></li>
+        <li><strong>Telegram Summaries</strong><span>Live Chat, Conference &amp; Coach (not Prompter)</span></li>
       </ul>
       <form id="gate-form" class="gate-form">
         <label for="code">Access code</label>
@@ -82,7 +82,7 @@
             <button type="button" data-mode="conversation" aria-pressed="true">Live Chat</button>
             <button type="button" data-mode="conference" aria-pressed="false">Conference</button>
             <button type="button" data-mode="presenter" aria-pressed="false" aria-label="Teleprompter mode">Prompter</button>
-            <button type="button" data-mode="bridge" aria-pressed="false">Rescue</button>
+            <button type="button" data-mode="bridge" aria-pressed="false">Coach</button>
           </div>
           <div id="quick-selects" class="quick-selects">
             <label id="lang-input-wrap" class="lang-field">
@@ -129,11 +129,11 @@
           </div>
         </div>
 
-        <div id="rescue-bar" class="rescue-bar" role="group" aria-label="Instant rescue intents" hidden>
-          <button type="button" data-rescue="buy_time">Buy time</button>
-          <button type="button" data-rescue="clarify">Clarify</button>
-          <button type="button" data-rescue="push_back">Push back</button>
-          <button type="button" data-rescue="decode">Decode idiom</button>
+        <div id="rescue-bar" class="rescue-bar" hidden aria-hidden="true"></div>
+
+        <div id="reply-style-bar" class="reply-style-bar" role="group" aria-label="Live Chat suggestion style" hidden>
+          <button type="button" data-reply-style="words" aria-pressed="false" title="Comma-separated cue words to expand aloud">Words</button>
+          <button type="button" data-reply-style="phrases" aria-pressed="true" title="Complete speakable reply lines">Phrases</button>
         </div>
 
         <div id="micbar" class="micbar">
@@ -145,8 +145,8 @@
               aria-pressed="false"
               title="Toggle who is speaking when using one browser microphone"
             >Mic: Partner</button>
-            <button type="button" id="rescue-now" hidden>Rescue now</button>
-            <button type="button" id="tg-quick" hidden>Summary → TG</button>
+            <button type="button" id="rescue-now" hidden aria-hidden="true">Refresh Coach</button>
+            <button type="button" id="tg-quick" hidden title="Send structured summary to Telegram">Summary → TG</button>
           </div>
           <dl id="metrics" class="metrics" aria-label="Last turn latency">
             <div><dt>First token</dt><dd id="m-first">—</dd></div>
@@ -157,13 +157,6 @@
       </div>
 
       <div class="side-col">
-        <div class="mobile-tabs" role="tablist" aria-label="Companion tools">
-          <button type="button" role="tab" data-tab="test-inputs" aria-selected="false" aria-controls="test-inputs">Try</button>
-          <button type="button" role="tab" data-tab="tg-panel" aria-selected="false" aria-controls="tg-panel">Telegram</button>
-          <button type="button" role="tab" data-tab="script-panel" aria-selected="false" aria-controls="script-panel">Script</button>
-          <button type="button" role="tab" data-tab="log-panel" aria-selected="false" aria-controls="log-panel">Log</button>
-        </div>
-
         <details class="panel" id="test-inputs" open>
           <summary>Partner speech inputs</summary>
           <form id="say-form" class="row">
@@ -181,29 +174,6 @@
           </label>
         </details>
 
-        <details class="panel" id="tg-panel" open>
-          <summary>Telegram Summary</summary>
-          <div class="tg-status-row">
-            <span id="tg-dot" class="status-dot" data-tone="muted" aria-hidden="true"></span>
-            <p id="tg-state" class="muted">Checking Telegram Bot status…</p>
-          </div>
-          <p class="tg-cmds">Sends a structured <strong>Live Chat</strong> or <strong>Conference</strong> summary to Telegram — highlighting names, companies, roles, key details, and action items.</p>
-          <div class="row action-buttons">
-            <button type="button" id="tg-briefing" class="primary">Send Summary to Telegram</button>
-          </div>
-          <div id="tg-preview" class="tg-preview" hidden aria-live="polite"></div>
-        </details>
-
-        <details class="panel" id="tour-panel" open>
-          <summary>Judge Walkthrough</summary>
-          <ol id="tour-list" class="tour-list">
-            <li data-step="mode" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Switch glasses modes (Live Chat, Conference, Teleprompter, Rescue)</span></li>
-            <li data-step="turn" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Stream a live turn (mic, WAV clip, or live utterance)</span></li>
-            <li data-step="telegram" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Send a Live Chat or Conference summary to Telegram</span></li>
-            <li data-step="back" data-done="false"><span class="tour-mark" aria-hidden="true">○</span><span>Return to Glasses Home (<code>●● double-click</code>)</span></li>
-          </ol>
-        </details>
-
         <details class="panel" id="script-panel">
           <summary>Script for Teleprompter mode</summary>
           <label>Paste a full script or one line per cue
@@ -217,6 +187,20 @@
         </details>
       </div>
     </div>
+
+    <section id="voice-dock" class="voice-dock" aria-label="Voice filter" hidden>
+      <p id="voice-status" class="muted" role="status">No voiceprint saved yet.</p>
+      <p class="voice-script-label">Say this English line aloud while enrolling</p>
+      <blockquote id="voice-passphrase" class="voice-passphrase">
+        My voice stays clear while I read every bright vowel out loud today.
+      </blockquote>
+      <div class="voice-meter" aria-hidden="true"><span id="voice-enroll-meter"></span></div>
+      <div class="voice-dock-actions">
+        <button type="button" id="voice-enroll" class="primary">Enroll voice</button>
+        <button type="button" id="voice-clear" disabled>Delete</button>
+      </div>
+      <input id="voice-enabled" type="checkbox" checked hidden aria-hidden="true">
+    </section>
   </main>
   <script type="module" src="/app.js"></script>
 </body>

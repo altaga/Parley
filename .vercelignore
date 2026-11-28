@@ -1,6 +1,7 @@
 app/
 scripts/
 artifacts-sim/
+artifacts/
 .agents/
 server/.env
 server/.env.local

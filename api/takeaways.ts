@@ -1,6 +1,8 @@
 import { MiniMaxCoachProvider } from '../server/src/providers/coach.js';
 import { DEFAULT_SESSION_CONFIG, sanitizeSessionPatch, type ConversationTurn } from '../server/src/domain/protocol.js';
-import { gate, json, readJson, upstreamConfig } from './_lib/guard.js';
+import { gate, json, readJson, upstreamConfig, preflight } from './_lib/guard.js';
+
+export const OPTIONS = preflight;
 
 export const maxDuration = 30;
 

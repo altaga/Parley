@@ -82,10 +82,10 @@ export const MODES: ReadonlyArray<ModeMeta> = [
   },
   {
     id: 'bridge',
-    shortLabel: 'BRDG',
-    label: 'Minimal Bridge Rescue',
+    shortLabel: 'COACH',
+    label: 'Language Coach',
     defaultMic: 'glasses',
-    summary: 'Quiet HUD until idioms, jargon, or a rescue tap needs a quick boost.',
+    summary: 'Classroom listen mode: translates speech into your language and explains rare words or idioms.',
   },
 ];
 

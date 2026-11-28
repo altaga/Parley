@@ -6,7 +6,7 @@ export interface ProviderSummary {
   readonly telegram: string;
 }
 
-export function createHealthRouter(providers: ProviderSummary): Router {
+export function createHealthRouter(providers: ProviderSummary, auth: 'required' | 'open' = 'open'): Router {
   const router = Router();
 
   router.get('/health', (_req: Request, res: Response) => {
@@ -15,6 +15,7 @@ export function createHealthRouter(providers: ProviderSummary): Router {
       service: 'parley-server',
       status: 'ready',
       providers,
+      auth,
     });
   });
 

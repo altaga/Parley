@@ -1,5 +1,11 @@
 import type { AppMode, CefrLevel, LangCode, MicSource, ScenarioId } from '../domain/catalog';
 import { resolveApiBaseUrl } from './api';
+import { clearAuthToken, getAuthToken } from './authSession';
+
+/** Server close code for a missing/invalid/expired token. */
+const WS_CLOSE_UNAUTHORIZED = 4401;
+
+export type ReplyStyle = 'words' | 'phrases';
 
 export interface SessionConfigPayload {
   mode: AppMode;
@@ -9,6 +15,7 @@ export interface SessionConfigPayload {
   targetLang: LangCode;
   customContext: string;
   phoneticAid: boolean;
+  replyStyle: ReplyStyle;
   presenterCues: string[];
   activeCueIndex: number;
   micSource: MicSource;
@@ -84,6 +91,8 @@ export class SessionSocketClient {
   constructor(
     private readonly onEvent: (event: ServerStreamEvent) => void,
     private readonly onStatus: (connected: boolean) => void,
+    /** Called when the server rejects the token; reconnecting stops until a new login. */
+    private readonly onUnauthorized: () => void = () => undefined,
   ) {}
 
   connect(): void {
@@ -97,6 +106,9 @@ export class SessionSocketClient {
     this.ws = ws;
 
     ws.onopen = () => {
+      // The token travels in the first frame, never in the URL (no proxy/access-log leaks).
+      const token = getAuthToken();
+      if (token) ws.send(JSON.stringify({ type: 'auth', token }));
       this.reconnectDelayMs = 600;
       this.onStatus(true);
       while (this.pendingJsonQueue.length > 0 && ws.readyState === WebSocket.OPEN) {
@@ -115,9 +127,15 @@ export class SessionSocketClient {
       }
     };
 
-    ws.onclose = () => {
+    ws.onclose = (evt) => {
       this.ws = null;
       this.onStatus(false);
+      if (evt.code === WS_CLOSE_UNAUTHORIZED) {
+        this.closedByUser = true;
+        clearAuthToken();
+        this.onUnauthorized();
+        return;
+      }
       if (!this.closedByUser) {
         this.scheduleReconnect();
       }

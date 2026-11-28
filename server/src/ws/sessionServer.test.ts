@@ -128,6 +128,12 @@ describe('/ws/session streaming, security & Telegram integration', () => {
       async sendCard() {
         return { messageId: 77, sentAt: new Date().toISOString() };
       },
+      async findStartChat() {
+        return null;
+      },
+      async sendTextTo() {
+        return { messageId: 78 };
+      },
       async syncCommands() {
         return {
           cues: ['Cue synced from Telegram'],

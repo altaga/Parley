@@ -26,6 +26,7 @@ export function mountCompanionUi(controller: ParleyController): void {
   const levelSelect = byId<HTMLSelectElement>('select-level');
   const contextInput = byId<HTMLInputElement>('input-context');
   const phoneticChk = byId<HTMLInputElement>('chk-phonetic');
+  const replyStyleSelect = byId<HTMLSelectElement>('select-reply-style');
   const micBtn = byId<HTMLButtonElement>('btn-mic-toggle');
   const hubBtn = byId<HTMLButtonElement>('btn-hub');
   const placementBtn = byId<HTMLButtonElement>('btn-placement');
@@ -44,6 +45,18 @@ export function mountCompanionUi(controller: ParleyController): void {
   const phraseListEl = byId<HTMLUListElement>('phrase-list');
   const logEl = byId<HTMLUListElement>('event-log');
   const modeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.mode-btn'));
+  const accessPanel = byId<HTMLElement>('access-panel');
+  const accessForm = byId<HTMLFormElement>('access-form');
+  const accessInput = byId<HTMLInputElement>('input-access-code');
+  const accessSubmit = byId<HTMLButtonElement>('btn-access-submit');
+  const accessError = byId<HTMLParagraphElement>('access-error');
+
+  accessForm?.addEventListener('submit', (evt) => {
+    evt.preventDefault();
+    const code = accessInput?.value ?? '';
+    if (accessInput) accessInput.value = '';
+    void controller.submitAccessCode(code);
+  });
 
   if (scenarioSelect) {
     for (const s of SCENARIOS) {
@@ -88,6 +101,11 @@ export function mountCompanionUi(controller: ParleyController): void {
 
   phoneticChk?.addEventListener('change', () => {
     controller.setPhoneticAid(phoneticChk.checked);
+  });
+
+  replyStyleSelect?.addEventListener('change', () => {
+    const next = replyStyleSelect.value === 'words' ? 'words' : 'phrases';
+    controller.setReplyStyle(next);
   });
 
   micBtn?.addEventListener('click', () => {
@@ -139,7 +157,7 @@ export function mountCompanionUi(controller: ParleyController): void {
   });
 
   tgBriefingBtn?.addEventListener('click', () => {
-    controller.sendSessionBriefingToTelegram();
+    void controller.sendBriefingFromPhone();
   });
 
   function render(snap: ControllerSnapshot): void {
@@ -147,7 +165,19 @@ export function mountCompanionUi(controller: ParleyController): void {
       badgeEl.textContent = snap.bridgeStatus;
       badgeEl.setAttribute('data-tone', snap.bridgeTone);
     }
-    if (wsEl) wsEl.textContent = snap.wsConnected ? 'ws: live' : 'ws: reconnecting';
+    const needsCode = snap.access.required && !snap.access.signedIn;
+    if (accessPanel) accessPanel.hidden = !needsCode;
+    if (accessSubmit) {
+      accessSubmit.disabled = snap.access.busy;
+      accessSubmit.textContent = snap.access.busy ? 'Connecting…' : 'Connect';
+    }
+    if (accessError) {
+      accessError.hidden = !snap.access.error;
+      accessError.textContent = snap.access.error ?? '';
+    }
+    if (wsEl) {
+      wsEl.textContent = snap.wsConnected ? 'ws: live' : needsCode ? 'ws: waiting for access code' : 'ws: reconnecting';
+    }
     if (screenEl) screenEl.textContent = `${snap.hud.screen} (mode: ${snap.hud.mode})`;
     if (providersEl) {
       providersEl.textContent = `${snap.providers.stt} / ${snap.providers.llm} / ${snap.providers.telegram}`;
@@ -217,6 +247,9 @@ export function mountCompanionUi(controller: ParleyController): void {
       if (pair && langSelect.value !== pair.id) langSelect.value = pair.id;
     }
     if (phoneticChk) phoneticChk.checked = snap.hud.phoneticAid;
+    if (replyStyleSelect && replyStyleSelect.value !== snap.hud.replyStyle) {
+      replyStyleSelect.value = snap.hud.replyStyle;
+    }
     if (micBtn) {
       micBtn.textContent = `Mic: ${snap.hud.micSource.toUpperCase()}${snap.hud.micActive ? ' (ON)' : ''}`;
     }

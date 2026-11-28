@@ -128,8 +128,9 @@ export function createThinkStreamFilter(): {
 }
 
 /**
- * Selects MiniMax request parameters per model so `MiniMax-M3` disables
- * hidden reasoning tokens while adaptive models stay capped at low effort.
+ * Selects MiniMax request parameters per model.
+ * Live HUD turns keep thinking disabled on MiniMax-M3 for low first-token latency;
+ * grounding comes from prompts. MiniMax-M3.1-Flash always thinks — use effort=low.
  */
 export function buildMiniMaxRequestOptions(model: string): {
   reasoning: Record<string, unknown>;
@@ -137,12 +138,21 @@ export function buildMiniMaxRequestOptions(model: string): {
   streamMaxTokens: number;
   takeawaysMaxTokens: number;
 } {
-  if (/^minimax-m3$/i.test(model.trim())) {
+  const normalized = model.trim();
+  if (/^minimax-m3\.1-flash$/i.test(normalized)) {
+    return {
+      reasoning: { reasoning_effort: 'low' },
+      anthropicReasoning: { output_config: { effort: 'low' } },
+      streamMaxTokens: 700,
+      takeawaysMaxTokens: 600,
+    };
+  }
+  if (/^minimax-m3$/i.test(normalized)) {
     return {
       reasoning: { thinking: { type: 'disabled' } },
       anthropicReasoning: { thinking: { type: 'disabled' } },
-      streamMaxTokens: 180,
-      takeawaysMaxTokens: 240,
+      streamMaxTokens: 320,
+      takeawaysMaxTokens: 420,
     };
   }
   return {
@@ -178,7 +188,8 @@ const JIS_KANJI: ReadonlySet<string> = (() => {
 
 function isCleanPureJapanese(core: string): boolean {
   if (SIMPLIFIED_ONLY.test(core) || DECORATIVE_SYMBOLS.test(core) || CHINESE_WORDS.test(core)) return false;
-  if (/[^\u3040-\u30ff\u4e00-\u9fff\u3000-\u303f！？～…\s0-9A-Za-z.!?'%"’“”–—\/%\-]/.test(core)) return false;
+  // Allow ASCII / ideographic commas so Words-mode cue lists pass purity checks.
+  if (/[^\u3040-\u30ff\u4e00-\u9fff\u3000-\u303f！？～…\s0-9A-Za-z.!?'%"’“”–—\/%\-,、]/.test(core)) return false;
   if (/[A-Za-z]/.test(core.replace(/\b[A-Z0-9]{2,6}\b/g, '').replace(/\b(ms)\b/g, ''))) return false;
   if (/[:：]/.test(core) || /^\s*(なし|無し)[。.]?\s*$/.test(core)) return false;
   const han = core.match(/[\u4e00-\u9fff]/g) ?? [];
@@ -189,23 +200,81 @@ function isCleanPureJapanese(core: string): boolean {
 }
 
 const ROMAJI_ENGLISH_LEAK =
-  /\b(came|come|went|going|here|there|happy|meet|today|tomorrow|please|thanks|sorry|from|what|where|when|why|how|this|that|with|have|has|had|are|was|were|will|would|could|should|just|like|good|very|much|more|time|work)\b/i;
+  /\b(came|come|went|going|here|there|happy|meet|today|tomorrow|please|thanks|sorry|from|what|where|when|why|how|this|that|with|have|has|had|are|was|were|will|would|could|should|just|like|good|very|much|more|time|work|nice|interesting|sounds|tell|really|awesome|cool|okay|yeah|sure|great|amazing|wow|and|you)\b/i;
 
 function isCleanRomaji(segment: string): boolean {
   const s = segment.trim();
+  // Allow Hepburn honorific hyphens (o- / go-) without opening the door to random a-b compounds.
+  const withoutHonorificHyphens = s.replace(/\b([og])-/gi, '$1');
   return (
     /^[A-Za-z0-9\s.,!?'"’\-āīūēōĀĪŪĒŌ]+$/.test(s) &&
     /[A-Za-z]{2,}/.test(s) &&
     !/(?:^|\s)[A-Z][a-z][A-Z][a-z]/.test(s) &&
-    !/\b[a-z]-[a-z]{2,}\b/i.test(s) &&
+    !/\b[a-z]{2,}-[a-z]{2,}\b/i.test(withoutHonorificHyphens) &&
     !/\bc(?!h)|[qvx]/i.test(s) &&
     !ROMAJI_ENGLISH_LEAK.test(s)
   );
 }
 
+/** Looser romaji check for Words-mode cue stems (allows common loanwords like cafe). */
+function isCleanRomajiCue(segment: string): boolean {
+  const s = segment.trim();
+  if (!s) return false;
+  return (
+    /^[A-Za-z0-9\s!?'\-āīūēōĀĪŪĒŌ]+$/.test(s) &&
+    /[A-Za-z]{2,}/.test(s) &&
+    !/(?:^|\s)[A-Z][a-z][A-Z][a-z]/.test(s) &&
+    !/[qvx]/i.test(s) &&
+    !ROMAJI_ENGLISH_LEAK.test(s)
+  );
+}
+
+/** Split cue lists on commas that are not inside Romaji (日本語) parentheses. */
+function splitCueSegments(text: string): string[] {
+  const parts: string[] = [];
+  let buf = '';
+  let depth = 0;
+  for (const ch of text) {
+    if (ch === '(' || ch === '（') depth += 1;
+    else if (ch === ')' || ch === '）') depth = Math.max(0, depth - 1);
+    if ((ch === ',' || ch === '、') && depth === 0) {
+      if (buf.trim()) parts.push(buf.trim());
+      buf = '';
+      continue;
+    }
+    buf += ch;
+  }
+  if (buf.trim()) parts.push(buf.trim());
+  return parts;
+}
+
+function isCleanRomajiJaPair(segment: string): boolean {
+  const pair = /^(.+?)\s*[（(]([^()（）]+)[)）]\s*$/.exec(segment.trim());
+  if (!pair) return false;
+  const left = pair[1]!.trim();
+  const right = pair[2]!.trim();
+  return (
+    ((isCleanRomaji(left) || isCleanRomajiCue(left)) && isCleanPureJapanese(right)) ||
+    (isCleanPureJapanese(left) && (isCleanRomaji(right) || isCleanRomajiCue(right)))
+  );
+}
+
+function isCleanJaCueList(text: string, allowRomaji: boolean): boolean {
+  const parts = splitCueSegments(text);
+  if (parts.length === 0) return false;
+  if (allowRomaji) {
+    // Preferred Words shape: "Aruku (歩く), O-susume (おすすめ)" (1–3 pairs).
+    if (parts.every((p) => isCleanRomajiJaPair(p))) return true;
+    // Legacy bare-romaji cue lists still accepted if ≥2 stems.
+    return parts.length >= 2 && parts.every((p) => isCleanRomajiCue(p) || isCleanPureJapanese(p));
+  }
+  return parts.length >= 2 && parts.every((p) => isCleanPureJapanese(p));
+}
+
 /**
  * Guards against model language leakage (Chinese, Cyrillic, Devanagari, decorative kaomoji,
- * or stray CJK in non-Japanese target text). Allows `Romaji (日本語)` pairs when `allowRomaji` is true.
+ * or stray CJK in non-Japanese target text). Allows `Romaji (日本語)` pairs when `allowRomaji` is true,
+ * and comma-separated Words-mode cue lists for Japanese.
  */
 export function isCleanTargetText(
   text: string,
@@ -215,23 +284,31 @@ export function isCleanTargetText(
   if (FOREIGN_SCRIPTS.test(text)) return false;
   if (targetLang === 'ja') {
     if (allowRomaji) {
-      const pair = /^(.+?)\s*[（(]([^()（）]+)[)）]\s*$/.exec(text.trim());
-      if (pair) {
-        const left = pair[1]!.trim();
-        const right = pair[2]!.trim();
-        return (
-          (isCleanRomaji(left) && isCleanPureJapanese(right)) ||
-          (isCleanPureJapanese(left) && isCleanRomaji(right))
-        );
-      }
+      if (isCleanRomajiJaPair(text)) return true;
+      // Words mode: "Aruku (歩く), O-susume (おすすめ)" or legacy bare romaji lists.
+      if (isCleanJaCueList(text, true)) return true;
       return false;
     }
     if (/[(（][^)）]*[A-Za-z][^)）]*[)）]/.test(text)) return false;
+    if (isCleanJaCueList(text, false)) return true;
     const core = text.replace(/[(（][^)）]*[)）]/g, ' ');
     return isCleanPureJapanese(core);
   }
   if (/(?:^|\s)[A-Z][a-z][A-Z][a-z]/.test(text) || /(?:^|\s)-[a-z]+,/i.test(text)) return false;
+  // Latin targets (en/es/fr/de): keep accents, punctuation, and orthographic marks intact.
   return !/[\u3040-\u30ff\u4e00-\u9fff]/.test(text);
+}
+
+/** Coach tip: may quote a foreign lemma before "—", then explain in nativeLang. */
+export function isCleanCoachTip(text: string, nativeLang: SessionConfig['nativeLang']): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  const parts = trimmed.split(/\s+[—–]\s+/);
+  if (parts.length >= 2) {
+    const explanation = parts.slice(1).join(' — ').trim();
+    return explanation.length > 0 && isCleanTargetText(explanation, nativeLang);
+  }
+  return isCleanTargetText(trimmed, nativeLang);
 }
 
 const HEDGE_COPIES = 3;
@@ -261,6 +338,25 @@ export function buildTurnMessages(
       ? recent.slice(0, -1)
       : recent;
 
+  const grounding =
+    sessionConfig.mode === 'conversation'
+      ? [
+          '',
+          sessionConfig.replyStyle === 'words'
+            ? sessionConfig.targetLang === 'ja' && sessionConfig.nativeLang !== 'ja'
+              ? 'Reminder: output two SMART cue lists of 2-3 "Romaji (日本語)" pairs each (comma-separated, no full sentences). Example: "Aruku (歩く), O-susume (おすすめ)". Advance from Partner\'s nouns/asks. Never invent wearer facts.'
+              : sessionConfig.targetLang === 'ja'
+                ? 'Reminder: output two SMART cue lists of 3-5 short Japanese stems separated by "、" or commas (no full sentences). Advance from Partner\'s nouns/asks. Never invent wearer facts.'
+                : 'Reminder: output two SMART comma-separated cue lists (3-5 high-leverage words/stems each) that ADVANCE the talk from Partner\'s exact nouns and asks. Keep all accents/diacritics (café, über, Größe). No sentences. No empty fillers. Never invent wearer facts, plans, opinions, numbers, or commitments.'
+            : 'Reminder: output two SMART complete speakable sentences that ADVANCE the talk with specific next moves grounded ONLY in Partner\'s words. Infer their real ask; prefer forks, constraints, and concrete follow-ups. Keep all accents/diacritics for French/German/Spanish. No empty agreement or vague praise. Never invent wearer facts, plans, opinions, numbers, or commitments.',
+        ]
+      : sessionConfig.mode === 'bridge' || sessionConfig.mode === 'presenter'
+        ? [
+            '',
+            'Reminder: suggest only safe replies grounded in Partner\'s words. Never invent wearer facts, plans, opinions, numbers, or commitments.',
+          ]
+        : [];
+
   const userContent =
     prior.length > 0
       ? [
@@ -269,8 +365,11 @@ export function buildTurnMessages(
           '',
           'Latest partner utterance:',
           utterance,
+          ...grounding,
         ].join('\n')
-      : utterance;
+      : grounding.length > 0
+        ? [utterance, ...grounding].join('\n')
+        : utterance;
 
   return mergeSameRole([...buildFewShot(sessionConfig), { role: 'user', content: userContent }]);
 }
@@ -305,22 +404,37 @@ export function parseCoachLine(
   }
 
   if (config.mode === 'bridge') {
-    if (/^STATUS:\s*clear/i.test(line)) {
-      bridgeState.status = 'clear';
-      return;
-    }
-    if (/^STATUS:\s*assist/i.test(line)) {
-      bridgeState.status = 'assist';
-      return;
-    }
+    // Legacy STATUS lines from older Rescue prompts — ignore quietly.
+    if (/^STATUS:/i.test(line)) return;
     if (/^NOTE:/i.test(line)) {
       const note = line.replace(/^NOTE:\s*/i, '').trim();
-      bridgeState.status = 'assist';
       if (note && isCleanTargetText(note, config.nativeLang)) {
+        bridgeState.status = 'assist';
         bridgeState.note = note;
+        callbacks.onGloss(note);
       }
       return;
     }
+    if (/^GLOSS:/i.test(line)) {
+      const gloss = line.replace(/^GLOSS:\s*/i, '').trim();
+      if (gloss && gloss.toLowerCase() !== 'none' && isCleanTargetText(gloss, config.nativeLang)) {
+        bridgeState.status = 'assist';
+        bridgeState.note = gloss;
+        callbacks.onGloss(gloss);
+      }
+      return;
+    }
+    const tip = /^([12])[:.)]\s*(.+)$/.exec(line);
+    if (tip) {
+      const text = tip[2]!.trim().replace(/\s+/g, ' ');
+      // Tips explain in nativeLang; foreign lemma before an em dash is allowed.
+      if (text && isCleanCoachTip(text, config.nativeLang)) {
+        bridgeState.status = 'assist';
+        bridgeState.suggestions.push(text);
+      }
+      return;
+    }
+    return;
   }
 
   if (/^GLOSS:/i.test(line)) {
@@ -334,19 +448,37 @@ export function parseCoachLine(
   const numbered = /^([123])[:.)]\s*(.+)$/.exec(line);
   if (numbered) {
     const idx = Number(numbered[1]) as 1 | 2 | 3;
-    const text = numbered[2].trim();
+    let text = numbered[2].trim().replace(/\s+/g, ' ');
     const allowJaRomaji =
-      (config.mode === 'conversation' || config.mode === 'bridge') &&
-      config.targetLang === 'ja' &&
-      config.nativeLang !== 'ja';
-    if (!isCleanTargetText(text, config.targetLang, allowJaRomaji)) return;
-    if (config.mode === 'bridge') {
-      bridgeState.status = 'assist';
-      bridgeState.suggestions.push(text);
-    } else if (text) {
+      config.mode === 'conversation' && config.targetLang === 'ja' && config.nativeLang !== 'ja';
+    if (!isCleanTargetText(text, config.targetLang, allowJaRomaji)) {
+      // Model often wraps good Romaji (日本語) cues in prose — salvage the pairs.
+      if (allowJaRomaji) {
+        const salvaged = extractJaRomajiCueList(text);
+        if (!salvaged) return;
+        text = salvaged;
+      } else {
+        return;
+      }
+    }
+    if (text) {
       callbacks.onSuggestion(idx, text);
     }
   }
+}
+
+/** Pull up to 3 clean `Romaji (日本語)` pairs out of a messy coach line. */
+function extractJaRomajiCueList(text: string): string | null {
+  const re =
+    /([A-Za-z][A-Za-z0-9\s'’\-āīūēōĀĪŪĒŌ]*?)\s*[（(]([^()（）]+)[)）]/g;
+  const pairs: string[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(text)) !== null && pairs.length < 3) {
+    const cand = `${match[1]!.trim()} (${match[2]!.trim()})`;
+    if (isCleanRomajiJaPair(cand)) pairs.push(cand);
+  }
+  if (pairs.length === 0) return null;
+  return pairs.join(', ');
 }
 
 function isCleanBriefingDraft(draft: string, targetLang?: SessionConfig['targetLang']): boolean {
@@ -454,17 +586,25 @@ export function buildSessionBriefingPrompts(
   const targetName = LANG_NAMES[sessionConfig.targetLang];
   const phrasesBlock = savedPhrases.length > 0 ? `\nSaved phrases:\n- ${savedPhrases.slice(0, 6).join('\n- ')}` : '';
   const contextLine = sessionConfig.customContext ? `\nEvent context: ${sessionConfig.customContext}` : '';
-  const modeLabel = sessionConfig.mode === 'conference' ? 'Conference' : sessionConfig.mode === 'conversation' ? 'Live Chat' : sessionConfig.mode;
+  const modeLabel =
+    sessionConfig.mode === 'conference'
+      ? 'Conference'
+      : sessionConfig.mode === 'conversation'
+        ? 'Live Chat'
+        : sessionConfig.mode === 'bridge'
+          ? 'Coach'
+          : sessionConfig.mode;
 
   const systemPrompt = [
     `You are Parley Summary Extractor for ${modeLabel} sessions. Output ONLY valid JSON (no markdown fences, no commentary).`,
     'Schema:',
     '{"title":"string","summary":["string"],"contacts":[{"name":"string","role":"string","company":"string","contact":"string"}],"highlights":["string"],"actionItems":["string"],"keyTerms":["string"]}',
-    `OUTPUT LANGUAGE (STRICT): Translate and write "title", "summary" (3-4 crisp executive bullets under 130 chars each), "highlights" (key facts, dates, metrics, prices, products, or venues under 120 chars), "actionItems", descriptive "keyTerms", and each contact's job "role" strictly in ${nativeName} — even if the transcript is in ${targetName}.`,
+    `OUTPUT LANGUAGE (STRICT): Translate and write "title", "summary" (3-4 crisp executive bullets under 130 chars each), "highlights", "actionItems", descriptive "keyTerms", and each contact's job "role" strictly in ${nativeName} — even if the transcript is in ${targetName}.`,
     `Never copy ${targetName} sentences untranslated into "title", "summary", "highlights", or "actionItems".`,
     'Preserve proper person names, company/organization names, emails, @handles, URLs, numbers, and technical acronyms (e.g. PCM, WebSocket, 16 kHz, 180 ms).',
     'Populate "contacts" with EVERY person explicitly named along with their job "role", "company" / organization, and "contact" (@handle, email, or URL). Always capture company and role whenever mentioned.',
-    'STRICT ANTI-HALLUCINATION RULE: Populate "contacts", "highlights", "actionItems", and "keyTerms" ONLY from details explicitly stated in the transcript. Use [] when none exist. Never invent names, companies, roles, or numbers.',
+    'Populate "highlights" with concrete facts from the transcript: dates, times, deadlines, venues, prices, metrics, products, commitments. Prefer calendar/clock details when spoken.',
+    'STRICT ANTI-HALLUCINATION RULE: Populate "contacts", "highlights", "actionItems", and "keyTerms" ONLY from details explicitly stated in the transcript. Use [] when none exist. Never invent names, companies, roles, dates, times, or numbers.',
   ].join('\n');
 
   const userPrompt = [
@@ -497,9 +637,10 @@ export class UnconfiguredCoachProvider implements CoachProvider {
 }
 
 /**
- * Real MiniMax-M3 streaming coach via Anthropic-compatible SSE (`/anthropic/v1/messages`).
- * Disables thinking on `MiniMax-M3` for sub-second first-token delivery and runs
- * 3-stream hedging on Japanese suggestions to keep phrasing clean.
+ * Real MiniMax streaming coach via Anthropic-compatible SSE (`/anthropic/v1/messages`).
+ * Thinking stays disabled on MiniMax-M3 for live HUD latency. Coach/presenter Japanese
+ * turns use multi-stream hedging for language-purity; Live Chat stays single-stream so
+ * the HUD does not sit busy while 3 copies race and purity-filter each other away.
  */
 export class MiniMaxCoachProvider implements CoachProvider {
   readonly providerName = 'minimax';
@@ -522,14 +663,10 @@ export class MiniMaxCoachProvider implements CoachProvider {
   ): Promise<void> {
     if (!this.apiKey) throw new CoachNotConfiguredError();
 
+    // Hedge only where purity failures are costly (Coach / Prompter). Live Chat is latency-sensitive.
     const hedge =
       (sessionConfig.targetLang === 'ja' || sessionConfig.nativeLang === 'ja') &&
-      (sessionConfig.mode === 'conversation' ||
-        sessionConfig.mode === 'presenter' ||
-        sessionConfig.mode === 'bridge');
-    if (!hedge) {
-      return this.streamOnce(utterance, history, sessionConfig, callbacks, signal);
-    }
+      (sessionConfig.mode === 'presenter' || sessionConfig.mode === 'bridge');
 
     const seen = { first: false, gloss: false, bridge: false, slots: new Set<number>() };
     const merged: CoachStreamCallbacks = {
@@ -559,6 +696,21 @@ export class MiniMaxCoachProvider implements CoachProvider {
         }
       },
     };
+
+    if (!hedge) {
+      await this.streamOnce(utterance, history, sessionConfig, merged, signal);
+      // Live Chat JA→romaji: one quiet retry if purity filtered every suggestion (blank HUD).
+      const needsJaRetry =
+        sessionConfig.mode === 'conversation' &&
+        sessionConfig.targetLang === 'ja' &&
+        sessionConfig.nativeLang !== 'ja' &&
+        seen.slots.size === 0 &&
+        !signal.aborted;
+      if (needsJaRetry) {
+        await this.streamOnce(utterance, history, sessionConfig, merged, signal);
+      }
+      return;
+    }
 
     const results = await Promise.allSettled(
       Array.from({ length: HEDGE_COPIES }, () => this.streamOnce(utterance, history, sessionConfig, merged, signal)),
@@ -590,14 +742,14 @@ export class MiniMaxCoachProvider implements CoachProvider {
       body: JSON.stringify({
         model: this.model,
         stream: true,
-        temperature: 0.2,
+        temperature: 0.3,
         max_tokens:
           sessionConfig.mode === 'conference'
             ? Math.max(opts.streamMaxTokens, 420)
             : sessionConfig.mode === 'conversation'
-              ? Math.max(opts.streamMaxTokens, 320)
+              ? Math.max(opts.streamMaxTokens, 360)
               : sessionConfig.mode === 'bridge'
-                ? Math.max(opts.streamMaxTokens, 300)
+                ? Math.max(opts.streamMaxTokens, 340)
                 : opts.streamMaxTokens,
         system: buildSystemPrompt(sessionConfig),
         messages,
@@ -691,7 +843,7 @@ export class MiniMaxCoachProvider implements CoachProvider {
 
         if (sessionConfig.mode === 'bridge' && bridgeState.status === 'assist') {
           callbacks.onBridgeAlert(
-            bridgeState.note || 'Nuance or idiom detected',
+            bridgeState.note || 'Translation',
             bridgeState.suggestions.slice(0, 2),
           );
         }
@@ -723,7 +875,7 @@ export class MiniMaxCoachProvider implements CoachProvider {
         model: this.model,
         stream: false,
         temperature,
-        max_tokens: maxTokens,
+        max_tokens: Math.max(maxTokens, opts.takeawaysMaxTokens),
         system: systemPrompt,
         messages: [{ role: 'user', content: userPrompt }],
         ...opts.anthropicReasoning,

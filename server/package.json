@@ -7,6 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/**/*.test.ts",
+    "lang-matrix": "tsx ../scripts/lang-matrix.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/index.js"
   },
