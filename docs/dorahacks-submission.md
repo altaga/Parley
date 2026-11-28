@@ -8,7 +8,8 @@
 - **Special prize:** Best Telegram Integration
 - **Tags:** Even Realities, G2, Even Hub, Smart Glasses, Telegram Bot, AI Agents, Speech-to-Text, Language Learning
 - **Links:**
-  - Live demo (no sign-up, no code): https://parley-g2.vercel.app
+  - Demo page (browser, no glasses, no sign-up): https://parley-g2.vercel.app
+  - App file for G2 glasses (.ehpk): https://github.com/altaga/Parley/releases/latest/download/parley.ehpk
   - GitHub: https://github.com/altaga/Parley
   - Telegram bot: https://t.me/parleyg2bot
 - **Attachment:** `out.ehpk` (G2 build that connects to the live backend, no access code)
@@ -21,7 +22,13 @@
 
 **Parley is a heads-up language copilot built for Even Realities G2.** When someone speaks to you in a language you only half know, the glasses show what they said and **two replies you can say out loud**, matched to your level. When the conversation ends, **@parleyg2bot sends the briefing to your Telegram**: the people, their roles and companies, and what was agreed.
 
-> **Try it in one minute:** open **https://parley-g2.vercel.app** on a phone, tap a sample line, then **Summary → TG** and press **Start** in the bot.
+> 🌐 **Demo page (any browser, no glasses):** https://parley-g2.vercel.app
+>
+> 👓 **App file for your G2:** [⬇ parley.ehpk](https://github.com/altaga/Parley/releases/latest/download/parley.ehpk), installed through the Even Hub beta-tester flow
+>
+> **Controls:** up / down / tap / double-tap (keyboard on the demo: ↑ ↓ Enter, Shift+Enter). Double-tap always goes back to Home.
+
+On the demo page, tap **Live Chat**, tap a sample partner line, then **Summary → TG** and press **Start** in the bot to get the briefing in your own Telegram.
 
 ### The gap
 

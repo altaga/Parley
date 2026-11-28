@@ -23,7 +23,7 @@ Read this file first. Then load the official Even Hub skills in [`.agents/skills
 | [`server/src/`](server/src/) | Express + `/ws/session` backend for local development and the simulator |
 | [`server/src/providers/`](server/src/providers/) | `stt.ts` (Deepgram Nova-3), `coach.ts` (MiniMax-M3), `telegram.ts` (Telegram Bot API) |
 | [`server/src/domain/protocol.ts`](server/src/domain/protocol.ts) | Authoritative types: `SessionConfig`, `ClientWsMessage`, `ServerWsEvent` |
-| [`web-emulator/`](web-emulator/) | Public browser emulator at https://parley-g2.vercel.app and the voice-filter lab at `/test` |
+| [`web-emulator/`](web-emulator/) | Public browser emulator (demo page) at https://parley-g2.vercel.app, including voice enrollment |
 | [`scripts/`](scripts/) | `e2e-simulator.mjs`, `verify-simulator.mjs`, `lang-matrix.ts`, `dev.mjs` |
 | [`docs/`](docs/) | Images used by the README, the DoraHacks text, the benchmark JSON |
 | `**/*.test.ts` | 61 tests (`node:test` via `tsx`): 12 in `app/`, 49 in `server/` |
@@ -124,7 +124,7 @@ Inbound, regex `^\/(cue|clearcues|context|phrase|scenario|level)(?:@\w+)?(?:\s+(
 | Viewer linking: full tap-Start-receive with a fresh account | not verified | — |
 | `.ehpk` connects without access code and streams replies | verified (desktop browser) | packaged build served locally against production |
 | `.ehpk` on physical G2 / inside the Even App | not verified | — |
-| Voiceprint self-voice filter | verified (web emulator) | https://parley-g2.vercel.app/test |
+| Voiceprint self-voice filter | verified (web emulator) | `web-emulator/voiceprint.js`; enrollment panel on https://parley-g2.vercel.app |
 | Typecheck, 61 tests, builds | verified | `npm run verify` |
 
 Limits:
@@ -168,7 +168,7 @@ Dev loop: `npm run verify` (typecheck + tests + builds) after every change. `npm
 
 - Public story: [README.md](README.md). Submission text: [docs/dorahacks-submission.md](docs/dorahacks-submission.md).
 - Evaluate the committed code and the hosted demo, not mock-ups. Every README image is a capture of this code.
-- Hosted demo: https://parley-g2.vercel.app (open access while judging). G2 build: `out.ehpk`, attached to the DoraHacks BUIDL.
+- Hosted demo: https://parley-g2.vercel.app (open access while judging). G2 build: https://github.com/altaga/Parley/releases/latest/download/parley.ehpk (release `v0.2.0`, also attached to the DoraHacks BUIDL). Installation goes through the Even Hub developer flow (upload as a build, beta tester, Even Realities App → Me → Beta tester → Install).
 
 | Criterion | Evidence |
 | --- | --- |

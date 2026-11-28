@@ -5,12 +5,33 @@
 **Parley turns Even Realities G2 into a quiet language copilot.** While someone talks to you, the glasses show what they said, a short gloss in your language and **two replies you can say out loud right now**, matched to your level. When the conversation ends, **one tap sends an AI briefing to your Telegram**: who you met, their role and company, what was agreed and a follow-up draft.
 
 > [!IMPORTANT]
-> **Judges: everything below can be tested in a browser in one minute, with no glasses, no sign-up and no access code.**
-> Live demo: **https://parley-g2.vercel.app** · G2 build: `out.ehpk` (attached to the DoraHacks BUIDL) · Track: **Messaging & News**, plus the **Best Telegram Integration** prize.
+> **Two ways to try Parley. Neither needs a sign-up, an access code or an API key.**
+>
+> 🌐 **Demo page, in any browser, no glasses needed:** **https://parley-g2.vercel.app**
+>
+> 👓 **App file to run it on your G2 glasses:** **[⬇ Download parley.ehpk](https://github.com/altaga/Parley/releases/latest/download/parley.ehpk)** (v0.2.0, 125 KB)
 
-Telegram also works the other way: talk notes and event context sent to the bot appear on the glasses. **Humans: this README. AI agents: read [AGENTS.md](AGENTS.md).**
+The demo page emulates the G2 display on your phone or laptop and talks to the real backend. The `.ehpk` is the actual glasses app. Like every Even Hub app it installs through the developer flow: upload it as a build in your Even Hub developer account, add yourself as a beta tester, then on your phone open the **Even Realities App → Me → Beta tester → Install**. Both connect to the same hosted backend.
 
-**Try it:** [Live web demo](https://parley-g2.vercel.app) · [Voice-filter lab](https://parley-g2.vercel.app/test) · [Telegram bot @parleyg2bot](https://t.me/parleyg2bot) · [Raw benchmark](docs/benchmarks/lang-matrix-2026-11-26.json)
+Track: **Messaging & News**, plus the **Best Telegram Integration** prize. **Humans: this README. AI agents: read [AGENTS.md](AGENTS.md).**
+
+## Controls in 30 seconds
+
+Parley is driven with the four G2 inputs only. On the demo page use the on-screen buttons or the keyboard: **↑ = up, ↓ = down, Enter = tap, Shift+Enter = double-tap**.
+
+| Screen | Up / Down | Tap | Double-tap |
+| --- | --- | --- | --- |
+| **Home** | Move through modes and settings | Open the mode, or change the setting | Exit the app (glasses) |
+| **Live Chat** | Up: send summary to Telegram · Down: clear | New replies for the last line | Back to Home |
+| **Conference** | Scroll the talk · on Takeaways: send to Telegram | Switch Live ↔ Takeaways & Q&A | Back to Home |
+| **Presenter** | Previous / next cue | Play or pause (demo) · audience Q&A (glasses) | Back to Home |
+| **Coach** | Up: send to Telegram · Down: clear | Refresh the tips | Back to Home |
+
+**On the glasses, Live Chat works as a menu:** up/down move the cursor over the two replies, *Refresh* and *Send Session Briefing to Telegram*, and a tap acts on the selected line (tapping a reply saves it to your phrasebook). On the demo page, pressing up or down twice quickly while the teleprompter plays changes its speed.
+
+**A first run:** open the demo, tap **Live Chat**, tap a sample partner line on the right, read the two replies, then press **Summary → TG** and **Start** in @parleyg2bot to get the briefing in your own Telegram.
+
+**More:** [Telegram bot @parleyg2bot](https://t.me/parleyg2bot) · [Raw benchmark](docs/benchmarks/lang-matrix-2026-11-26.json)
 
 ---
 
@@ -103,11 +124,7 @@ Parley should not "help" you with your own words. The web emulator enrolls your 
 - **Pitch gate:** ±18 % around your enrolled pitch.
 - **0.8 s windows:** when you and your partner speak in the same chunk, **only your part is removed**.
 
-The voice-filter lab shows the similarity and pitch scores for you and for a friend side by side, so the filter can be checked rather than trusted.
-
-<p align="center"><img src="docs/images/web-voice-lab.png" alt="Voice-filter lab page with enrollment, live filter threshold and score table" width="640"/><br/><sub>The voice-filter lab: enroll, then watch your voice get filtered and a friend's pass.</sub></p>
-
-On the G2 path the filter works differently. A **speaker separator** compares each transcript with the replies Parley just showed and uses **Deepgram's speaker diarization**, so a reply you read aloud is not coached again.
+Enrollment takes one sentence, read aloud from the panel under the emulated display. On the G2 path the filter works differently. A **speaker separator** compares each transcript with the replies Parley just showed and uses **Deepgram's speaker diarization**, so a reply you read aloud is not coached again.
 
 ## 5. System architecture
 
@@ -209,7 +226,7 @@ Parley is a thin layer that joins six parts. Each part does one job.
 
 The **official `evenhub-simulator`** is the seventh piece, used only for checks: it produced every HUD capture in section 2.
 
-**How judges test it:** open the [live demo](https://parley-g2.vercel.app), or load the attached `out.ehpk` on a G2 through the Even App's beta-tester install. Both use the same hosted backend, so no keys, accounts or access codes are needed.
+**How judges test it:** open the [demo page](https://parley-g2.vercel.app), or [download parley.ehpk](https://github.com/altaga/Parley/releases/latest/download/parley.ehpk) and install it on a G2 through the Even Hub beta-tester flow described at the top. Both use the same hosted backend, so no keys or access codes are needed.
 
 ## 9. Current capabilities
 
@@ -261,7 +278,7 @@ The services and the evidence live outside `app/`. Both backends share the provi
 | --- | --- |
 | `api/` | Vercel functions (auth, STT, coach, takeaways, Telegram) |
 | `server/src/providers/` | Deepgram, MiniMax and Telegram clients shared by both backends |
-| `web-emulator/` | The public demo and the voice-filter lab |
+| `web-emulator/` | The public demo page, including voice enrollment |
 | `scripts/` | `e2e-simulator.mjs`, `verify-simulator.mjs`, `lang-matrix.ts` |
 
 Contracts, invariants and the full evidence map for automated reviewers are in [AGENTS.md](AGENTS.md).
