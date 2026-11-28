@@ -128,25 +128,23 @@ Enrollment takes one sentence, read aloud from the panel under the emulated disp
 
 ## 5. System architecture
 
-The diagram below shows what ships today. Provider keys exist only on the server side, never in the glasses app or the web page.
+Parley is two clients and one hosted backend. The glasses app and the demo page both call the same **Vercel functions**, which are the only place that holds provider keys.
 
-<p align="center"><img src="docs/images/architecture.png" alt="Architecture: G2 and Even App WebView or browser emulator, Vercel BFF and local Express server, then Deepgram, MiniMax and Telegram" width="900"/></p>
+<p align="center"><img src="docs/images/architecture.png" alt="Architecture: G2 with the Even App WebView and the browser demo page, both calling the Vercel functions, which call Deepgram, MiniMax and Telegram" width="900"/></p>
 
-There are two paths to the same providers. **The packaged `.ehpk` and the public demo** call the **Vercel functions in `api/`** over HTTPS. **Local development and the official simulator** use the **Express + WebSocket server in `server/`**, which streams interim transcripts. The same split, as a graph:
+**The `.ehpk` on the glasses and the demo page in the browser** send speech and taps to `https://parley-g2.vercel.app` over HTTPS. The functions call Deepgram, MiniMax and Telegram and stream the answer back. The same flow, as a graph:
 
 ```mermaid
 flowchart LR
-  G2[Even Realities G2<br/>HUD + mic] -- BLE --> APP[app/ Even App WebView<br/>.ehpk]
-  EMU[web-emulator/<br/>browser G2] --> BFF
-  APP -- HTTPS bearer --> BFF[api/ Vercel BFF]
-  SIM[official simulator] --> SRV[server/ Express + /ws/session]
+  G2[Even Realities G2<br/>HUD + mic] -- BLE --> APP[Even App WebView<br/>parley.ehpk]
+  WEB[Demo page<br/>browser] -- HTTPS --> BFF
+  APP -- HTTPS --> BFF[Vercel functions<br/>parley-g2.vercel.app]
   BFF --> DG[Deepgram Nova-3]
   BFF --> MM[MiniMax-M3]
   BFF --> TG[Telegram Bot API]
-  SRV --> DG & MM & TG
 ```
 
-Because the Vercel functions **import the same `server/src/` provider modules**, a prompt fix or a filter change ships to both paths at once. Each component below owns one side of that split.
+Because both clients hit the same functions, the glasses and the demo page always run the same prompts, filters and Telegram formatting. Each component below owns one part of that flow.
 
 ### 5.1 `app/`: the G2 app
 
@@ -159,7 +157,7 @@ The glasses app is a WebView inside the Even App. It owns everything the wearer 
 | Gestures, checking `DOUBLE_CLICK_EVENT` before `CLICK_EVENT` in each protobuf envelope | Requires a touch screen |
 | An energy VAD: RMS ≥ 400 starts an utterance; 1.2 s of silence or 9 s of speech ends it | Stores audio |
 
-**Why REST in the `.ehpk`:** Vercel functions cannot hold WebSockets. Instead of hosting another server, the app turns REST calls into the **same event stream** (`coach_gloss`, `coach_suggestion`, …) that the WebSocket server sends. The HUD code does not know which transport it is on.
+**Why the reply streams:** each utterance goes to `/api/stt`, then `/api/coach` streams the gloss and the replies back as NDJSON events (`coach_gloss`, `coach_suggestion`, …). The HUD fills in line by line instead of waiting for the whole answer.
 
 ### 5.2 `api/`: Vercel serverless functions
 
@@ -174,15 +172,17 @@ The functions are the only place that holds provider keys. They decide who may c
 
 The rate limits protect the public demo from abuse while it runs code-less for judging.
 
-### 5.3 `server/`: local backend for the simulator
+### 5.3 How one turn flows
 
-- **Deepgram live** WebSocket streaming with interim transcripts.
-- **MiniMax-M3** over the Anthropic-compatible SSE API, with `thinking: disabled` for latency, `AbortController` cancellation when a new line arrives, and an ordered conference queue so translations never come out of order.
-- **`/ws/session` checks `Origin` and rate-limits**, and fails closed: when a provider key is missing, the routes return an error instead of a made-up transcript.
+1. The app's voice detector closes an utterance after 1.2 s of silence and sends it as WAV to `/api/stt`.
+2. **Deepgram Nova-3** returns the text with speaker labels. A speaker separator recognizes your own voice, including a suggested reply you just read aloud, and Live Chat does not coach it.
+3. `/api/coach` streams **MiniMax-M3** output with `thinking: disabled` for speed. A new partner line cancels the previous turn.
+4. The HUD shows the line, the gloss and two replies, coalesced into one BLE update every 140 ms.
+5. When a provider fails, the call fails with an error. Parley never shows a made-up transcript or reply.
 
 ### 5.4 Why these providers
 
-**Deepgram Nova-3** covers all five languages with one model, with live streaming for the simulator path and plain WAV upload for serverless.
+**Deepgram Nova-3** covers all five languages with one model and labels who is speaking, which the speaker separator needs.
 
 **MiniMax-M3** streams a gloss plus two replies in about 2 s and handles Japanese well. For Japanese we added **3-stream hedging** (the first clean answer wins) and an `isCleanTargetText` filter, because early outputs sometimes mixed scripts or languages.
 
@@ -251,12 +251,12 @@ The glasses side lives in `app/`. These are the files that decide what the weare
 | `app/src/lib/restSession.ts` | VAD + REST transport used by the `.ehpk` |
 | `app/src/domain/catalog.ts` | Modes, scenarios, CEFR levels, language pairs, the level test |
 
-The services and the evidence live outside `app/`. Both backends share the provider modules, and the scripts produced the captures and the benchmark above:
+The hosted functions and the evidence live outside `app/`. The functions call the provider modules below, and the scripts produced the captures and the benchmark above:
 
 | Path | What is there |
 | --- | --- |
 | `api/` | Vercel functions (auth, STT, coach, takeaways, Telegram) |
-| `server/src/providers/` | Deepgram, MiniMax and Telegram clients shared by both backends |
+| `server/src/providers/` | Deepgram, MiniMax and Telegram clients used by the functions |
 | `web-emulator/` | The public demo page, including voice enrollment |
 | `scripts/` | `e2e-simulator.mjs`, `verify-simulator.mjs`, `lang-matrix.ts` |
 

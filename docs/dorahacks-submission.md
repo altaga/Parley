@@ -76,7 +76,7 @@ The glasses app is built on the **Even Hub SDK** with **pretext** text fitting. 
 
 <img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/architecture.png" width="760" alt="Parley architecture">
 
-All provider keys stay in serverless functions; the `.ehpk` carries none. The same provider code serves the G2 build, the web demo and the local simulator backend.
+All provider keys stay in the hosted functions; the `.ehpk` carries none. The glasses app and the demo page call the same functions, so both always behave the same.
 
 ### Evidence it runs
 
