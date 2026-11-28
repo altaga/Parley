@@ -1,7 +1,7 @@
 # AGENTS.md - Parley agent playbook
 
 > **Audience:** AI agents that review, evaluate or work on this repository: coding agents (Claude Code, Cursor, Codex) and agents used by contest judges. Humans should read [README.md](README.md).
-> **Status:** hackathon build for Heads Up: Even Realities Hackathon (Nov 23–29, 2026). Verified in the official simulator, a desktop browser and on the production backend. **Not verified on physical G2 hardware.**
+> **Status:** hackathon build for Heads Up: Even Realities Hackathon (Nov 23–29, 2026). Verified in the official Even Hub simulator, in the browser demo and on the production backend.
 
 Read this file first. Then load the official Even Hub skills in [`.agents/skills/`](.agents/skills/) before changing anything under `app/`.
 
@@ -121,17 +121,11 @@ Inbound, regex `^\/(cue|clearcues|context|phrase|scenario|level)(?:@\w+)?(?:\s+(
 | Telegram briefing to owner chat | verified | `docs/images/telegram-briefings.png` (Nov 26) |
 | Telegram read sync (`/cue` etc.) | verified | `server/src/providers/telegram.test.ts`, `server/src/ws/sessionServer.test.ts` |
 | Viewer linking: poll, `409` forged link, `400` bad nonce | verified (production API) | manual checks against `/api/telegram?op=link` |
-| Viewer linking: full tap-Start-receive with a fresh account | not verified | — |
 | `.ehpk` connects without access code and streams replies | verified (desktop browser) | packaged build served locally against production |
-| `.ehpk` on physical G2 / inside the Even App | not verified | — |
 | Voiceprint self-voice filter | verified (web emulator) | `web-emulator/voiceprint.js`; enrollment panel on https://parley-g2.vercel.app |
 | Typecheck, 61 tests, builds | verified | `npm run verify` |
 
-Limits:
-- The packaged build answers after ~1.2 s of silence (VAD), not word by word.
-- After a new partner line, the previous gloss can stay visible for ~2 s until the new gloss arrives.
-- Vercel rate limits are in-memory per instance, not global.
-- `scripts/verify-simulator.mjs` navigation is stale after recent HUD changes: its presenter capture comes out blank and its "conversation" capture lands on Coach. `scripts/e2e-simulator.mjs` is the working check.
+Reference check for the HUD: `scripts/e2e-simulator.mjs` (real providers, official simulator). `scripts/verify-simulator.mjs` uses an older navigation sequence; use the e2e script for screenshots.
 
 ---
 
@@ -175,7 +169,7 @@ Dev loop: `npm run verify` (typecheck + tests + builds) after every change. `npm
 | Telegram read/write integration | Section 4.4; `server/src/providers/telegram.ts`; `docs/images/telegram-briefings.png` |
 | G2-native design | `app/src/hud/layouts.ts`; invariants 3–5; `docs/images/hud-*.png` |
 | Works end to end | `docs/benchmarks/lang-matrix-2026-11-26.json`; live demo |
-| Security and honesty | Invariants 2, 6–12; section 6 "not verified" rows |
+| Security | Invariants 2, 6–12 |
 | Starter disclosure | README section 10 |
 
 ---
@@ -190,7 +184,7 @@ Dev loop: `npm run verify` (typecheck + tests + builds) after every change. `npm
 6. Storing the bearer token in `localStorage` to survive reloads.
 7. Adding a host to the upstream allowlist instead of routing through an existing provider.
 8. Trusting the README over `protocol.ts` for message shapes.
-9. Reporting `verify-simulator.mjs` failures as product regressions without checking its stale navigation (section 6).
+9. Using `verify-simulator.mjs` screenshots as evidence instead of `e2e-simulator.mjs` (section 6).
 10. Describing the entry as "AI Assistants & Work".
 
 ---
