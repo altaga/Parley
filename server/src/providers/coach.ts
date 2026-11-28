@@ -166,7 +166,8 @@ export function buildMiniMaxRequestOptions(model: string): {
 const FOREIGN_SCRIPTS = /[\u0400-\u04ff\u0900-\u097f\u0e00-\u0e7f\uac00-\ud7af\u0600-\u06ff]/;
 const SIMPLIFIED_ONLY =
   /[买吗还颜确销为这个们说对时长发东过现经开关么问请观业动电门见头书车马鸟鱼龙爱觉实态认识啊吧呢哦呀嘛很样让谁]/;
-const CHINESE_WORDS = /(就是|那就|自己的|的工作|怎么|什么|没有|可以的|的话)/;
+// Chinese function words that slip into Japanese output. 是 is allowed only inside Japanese compounds (是非, 是正, 是認).
+const CHINESE_WORDS = /(就是|那就|自己的|的工作|怎么|什么|没有|可以的|的话|特点|是(?![非正認々]))/;
 const DECORATIVE_SYMBOLS = /[*ωΩ∀▽ε＾°ᴗ◕✧♡♪~]/;
 
 /** All kanji in JIS X 0208 (Japanese kanji whitelist derived from EUC-JP). */
@@ -699,7 +700,8 @@ export class MiniMaxCoachProvider implements CoachProvider {
 
     if (!hedge) {
       await this.streamOnce(utterance, history, sessionConfig, merged, signal);
-      // Live Chat JA→romaji: one quiet retry if purity filtered every suggestion (blank HUD).
+      // Live Chat JA→romaji: one quiet retry only if purity filtering left no reply at all, so a
+      // missing second reply never doubles the wait for the first one.
       const needsJaRetry =
         sessionConfig.mode === 'conversation' &&
         sessionConfig.targetLang === 'ja' &&

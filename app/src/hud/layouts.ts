@@ -323,7 +323,11 @@ export function buildHudLayout(state: HudRenderState): { screenKey: string; layo
         5,
       );
       const glossLine = fitSingleLine(
-        state.incomingGloss ? `Gloss: ${state.incomingGloss}` : 'Read a reply aloud · Up sends the briefing',
+        state.incomingGloss
+          ? `Gloss: ${state.incomingGloss}`
+          : state.incomingText
+            ? 'Gloss: translating…'
+            : 'Read a reply aloud · Up sends the briefing',
         HEADER_W,
         5,
       );

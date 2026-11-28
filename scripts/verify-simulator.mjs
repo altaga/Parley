@@ -1,3 +1,5 @@
+// Run against a freshly started simulator (`npm run sim:auto`): the steps assume the Home cursor
+// starts on the first item.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -150,14 +152,11 @@ async function main() {
 
   await captureGlasses('01-hub.png');
 
-  // 1. Conversation (cursor 0)
+  // 1. Live Chat (hub cursor 0). Tap asks for new replies; with no partner line yet it shows a toast.
+  //    Up would send a real Telegram briefing, so this check does not press it.
   await sendInput('click', 450);
   lastId = (await waitForLog('[STATE] screen=conversation', lastId)).lastId;
-  await sendInput('up', 300);
-  await sendInput('up', 300); // cursor=3 (Refresh phrasing)
-  await sendInput('click', 2500);
-  await sendInput('down', 300);
-  await sendInput('down', 300); // cursor=0 (#1)
+  await sendInput('click', 600);
   await captureGlasses('02-conversation.png');
   await sendInput('double_click', 500);
   lastId = (await waitForLog('[STATE] screen=hub', lastId)).lastId;
@@ -198,6 +197,10 @@ async function main() {
   await sendInput('click', 450);
   lastId = (await waitForLog('[STATE] screen=placement', lastId)).lastId;
   await captureGlasses('07-placement-q1.png');
+  // Move the cursor on Q1 to check the answer list stays fully visible after scrolling.
+  await sendInput('down', 250);
+  await sendInput('down', 250);
+  await captureGlasses('07b-placement-q1-cursor.png');
   for (let q = 0; q < 10; q += 1) {
     await sendInput('click', 220);
   }

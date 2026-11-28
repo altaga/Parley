@@ -125,10 +125,10 @@ Inbound, regex `^\/(cue|clearcues|context|phrase|scenario|level)(?:@\w+)?(?:\s+(
 | `.ehpk` connects without access code and streams replies | verified (desktop browser) | packaged build served locally against production |
 | Voiceprint self-voice filter | verified (web emulator) | `web-emulator/voiceprint.js`; enrollment panel on https://parley-g2.vercel.app |
 | Typecheck, 62 tests, builds | verified | `npm run verify` |
-| G2 Live Chat gestures (`click` new replies, `up` send briefing, `down` clear) and 2-reply layout | verified (simulator, Nov 28) | `app/src/appController.ts`, `app/src/hud/layouts.ts`; `docs/images/hud-live-chat.png` |
-| Briefing buttons: Send follow-up (`t.me/share/url`) and Copy follow-up (`copy_text`) | unit-tested | `buildFollowUpKeyboard` in `server/src/providers/telegram.ts`; `telegram.test.ts` |
+| G2 Live Chat gestures (`click` new replies, `up` send briefing, `down` clear), 2-reply layout, `Gloss: translating…` on each new partner line, wearer speech never shown as the partner's line | verified (simulator, Nov 28) | `app/src/appController.ts`, `app/src/hud/layouts.ts`; `docs/images/hud-live-chat.png` |
+| Briefing buttons: Send follow-up (`t.me/share/url`) and Copy follow-up (`copy_text`) | verified (Bot API accepted both on Nov 28; message received in the owner chat) | `buildFollowUpKeyboard` in `server/src/providers/telegram.ts`; `telegram.test.ts` |
 
-Reference check for the HUD: `scripts/e2e-simulator.mjs` (real providers, official simulator). `scripts/verify-simulator.mjs` uses an older navigation sequence; use the e2e script for screenshots.
+HUD checks: `scripts/verify-simulator.mjs` drives every screen with the 4 gestures and checks each capture is non-empty; it passed on Nov 28 and must run on a freshly started simulator (Home cursor on the first item). `scripts/e2e-simulator.mjs` adds real speech through `?feed=` and real providers.
 
 ---
 
@@ -165,7 +165,7 @@ Dev loop: `npm run verify` (typecheck + tests + builds) after every change. `npm
 
 - Public story: [README.md](README.md). Submission text: [docs/dorahacks-submission.md](docs/dorahacks-submission.md).
 - Evaluate the committed code and the hosted demo, not mock-ups. Every README image is a capture of this code.
-- Hosted demo: https://parley-g2.vercel.app (open access while judging). G2 build: https://github.com/altaga/Parley/releases/latest/download/parley.ehpk (release `v0.2.1`, also attached to the DoraHacks BUIDL). Installation goes through the Even Hub developer flow (upload as a build, beta tester, Even Realities App → Me → Beta tester → Install).
+- Hosted demo: https://parley-g2.vercel.app (open access while judging). G2 build: https://github.com/altaga/Parley/releases/latest/download/parley.ehpk (release `v0.2.2`, also attached to the DoraHacks BUIDL). Installation goes through the Even Hub developer flow (upload as a build, beta tester, Even Realities App → Me → Beta tester → Install).
 
 The organizers' published criteria are listed below with the facts and files that relate to each. The table states facts only; it does not score the entry.
 
@@ -189,7 +189,7 @@ The organizers' published criteria are listed below with the facts and files tha
 6. Storing the bearer token in `localStorage` to survive reloads.
 7. Adding a host to the upstream allowlist instead of routing through an existing provider.
 8. Trusting the README over `protocol.ts` for message shapes.
-9. Using `verify-simulator.mjs` screenshots as evidence instead of `e2e-simulator.mjs` (section 6).
+9. Running `verify-simulator.mjs` on a simulator that has already been used: its steps assume the Home cursor starts on the first item.
 10. Describing the entry as "AI Assistants & Work".
 11. Setting `/api/health` `auth` to `'open'` on Vercel: the shipped `.ehpk` then skips the anonymous sign-in and every call returns `403`. Report the public mode through `accessCode` / `signIn` instead.
 

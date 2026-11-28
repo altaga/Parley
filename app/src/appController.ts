@@ -982,13 +982,21 @@ export class ParleyController {
         return;
 
       case 'transcript_interim':
+        // In Live Chat the HUD line belongs to the partner: the wearer's own speech never replaces it.
+        if (this.state.mode === 'conversation' && evt.speaker === 'self') return;
         this.state.incomingText = evt.text;
         void this.renderHud(false);
         return;
 
       case 'transcript_final':
-        this.state.incomingText = evt.text;
         this.logEvent(`Speech (${evt.speaker}): ${evt.text.slice(0, 48)}`);
+        if (this.state.mode === 'conversation' && evt.speaker === 'self') return;
+        this.state.incomingText = evt.text;
+        if (this.state.mode === 'conversation') {
+          // A new partner line starts a new turn: never leave the previous line's gloss or replies under it.
+          this.state.incomingGloss = '';
+          this.state.suggestions = ['', '', ''];
+        }
         void this.renderHud(false);
         return;
 

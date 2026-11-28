@@ -9,7 +9,7 @@
 >
 > 🌐 **Demo page, in any browser, no glasses needed:** **https://parley-g2.vercel.app**
 >
-> 👓 **App file to run it on your G2 glasses:** **[⬇ Download parley.ehpk](https://github.com/altaga/Parley/releases/latest/download/parley.ehpk)** (v0.2.1, 125 KB)
+> 👓 **App file to run it on your G2 glasses:** **[⬇ Download parley.ehpk](https://github.com/altaga/Parley/releases/latest/download/parley.ehpk)** (v0.2.2, 125 KB)
 
 The demo page emulates the G2 display on your phone or laptop and talks to the real backend. The `.ehpk` is the actual glasses app. Like every Even Hub app it installs through the developer flow: upload it as a build in your Even Hub developer account, add yourself as a beta tester, then on your phone open the **Even Realities App → Me → Beta tester → Install**. Both connect to the same hosted backend.
 
@@ -60,7 +60,7 @@ Each line below is a checkable fact, with the place to check it.
 
 ### What ships
 
-- **G2 app** `com.parley.g2`, built on Even Hub SDK `0.0.16` and `@evenrealities/pretext`. File: [parley.ehpk, release v0.2.1](https://github.com/altaga/Parley/releases/latest/download/parley.ehpk).
+- **G2 app** `com.parley.g2`, built on Even Hub SDK `0.0.16` and `@evenrealities/pretext`. File: [parley.ehpk, release v0.2.2](https://github.com/altaga/Parley/releases/latest/download/parley.ehpk).
 - **Demo page** https://parley-g2.vercel.app, which renders the same 576×288 HUD in a browser.
 - **One hosted backend** (`api/` on Vercel) serves both. It holds all provider keys; the `.ehpk` contains none. [`/api/health`](https://parley-g2.vercel.app/api/health) reports the providers and `"accessCode": "not_required"` while the public demo is open.
 - **Track integration:** Telegram Bot API, in [`server/src/providers/telegram.ts`](server/src/providers/telegram.ts) and [`api/telegram.ts`](api/telegram.ts).
@@ -76,7 +76,7 @@ Each line below is a checkable fact, with the place to check it.
 - **Deepgram Nova-3** transcribes 5 languages with speaker labels. **MiniMax-M3** writes the glosses, reply drafts, translations, takeaways, tips and briefings.
 - **18 / 18** recorded speech cases passed across 5 languages. The median MiniMax first token is **1,063 ms** and the median full reply **1,950 ms** ([raw data](docs/benchmarks/lang-matrix-2026-11-26.json)). The demo page measured **485 ms / 721 ms** on production.
 - **62 automated tests** (12 for the app, 50 for the backend).
-- **Checked in the official Even Hub simulator:** the 4 modes with real speech and real providers, a scenario switch (Networking → Formal), and the 10-question level test with its result applied (C1 → B1).
+- **Checked in the official Even Hub simulator:** every screen driven with the 4 gestures (`scripts/verify-simulator.mjs`), the 4 modes with real speech and real providers, a scenario switch (Networking → Formal), and the 10-question level test with its result applied (C1 → B1).
 
 ### Data and safety
 
