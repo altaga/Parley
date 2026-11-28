@@ -22,6 +22,8 @@
 
 **Parley is a heads-up language copilot built for Even Realities G2.** When someone speaks to you in a language you only half know, the glasses show what they said and **two replies you can say out loud**, matched to your level. When the conversation ends, **@parleyg2bot sends the briefing to your Telegram**: the people, their roles and companies, and what was agreed.
 
+**Read:** what they said, its meaning and 2 drafted replies. **Write:** say a draft out loud, and one gesture sends the briefing to Telegram. **Telegram writes back:** talk notes sent to the bot appear on the glasses.
+
 > 🌐 **Demo page (any browser, no glasses):** https://parley-g2.vercel.app
 >
 > 👓 **App file for your G2:** [⬇ parley.ehpk](https://github.com/altaga/Parley/releases/latest/download/parley.ehpk), installed through the Even Hub beta-tester flow
@@ -42,7 +44,7 @@ Translator apps help you understand, but they make you look down at a phone in t
 
 <img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/hud-live-chat.png" width="560" alt="Live Chat on G2">
 
-The partner's Japanese line sits on top with its English gloss. Below are two replies, with romaji so you can read them aloud. Up and down pick one; a tap saves it or sends it to Telegram.
+The partner's Japanese line sits on top with its English gloss. Below are two replies, with romaji so you can read them aloud. Up and down pick one, and a tap saves it. The last line of the menu sends the session briefing to Telegram; on the demo page that is a single *up*.
 
 **Telegram is where people already follow up after an event, so the briefing goes there.** A viewer links their own chat with one tap on Start, and the server signs that link. These are real briefings from the bot:
 
