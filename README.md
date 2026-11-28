@@ -9,7 +9,7 @@
 >
 > 🌐 **Demo page, in any browser, no glasses needed:** **https://parley-g2.vercel.app**
 >
-> 👓 **App file to run it on your G2 glasses:** **[⬇ Download parley.ehpk](https://github.com/altaga/Parley/releases/latest/download/parley.ehpk)** (v0.2.0, 125 KB)
+> 👓 **App file to run it on your G2 glasses:** **[⬇ Download parley.ehpk](https://github.com/altaga/Parley/releases/latest/download/parley.ehpk)** (v0.2.1, 125 KB)
 
 The demo page emulates the G2 display on your phone or laptop and talks to the real backend. The `.ehpk` is the actual glasses app. Like every Even Hub app it installs through the developer flow: upload it as a build in your Even Hub developer account, add yourself as a beta tester, then on your phone open the **Even Realities App → Me → Beta tester → Install**. Both connect to the same hosted backend.
 
@@ -27,12 +27,12 @@ The loop has four steps. The first two happen on the glasses while the conversat
 
 The last two steps connect the glasses to Telegram, in both directions:
 
-3. **One gesture sends the briefing to Telegram.** On the demo page it is *up*. On the glasses it is the *Send Session Briefing to Telegram* line at the end of the Live Chat menu, then *tap*.
+3. **One gesture sends the briefing to Telegram:** *up*, on the glasses and on the demo page alike.
 4. **Telegram → glasses.** After a *Sync* from the Home menu, `/cue` notes sent to @parleyg2bot become Presenter cues on the HUD, and `/context`, `/phrase`, `/scenario` and `/level` update the session.
 
 <p align="center"><img src="docs/images/telegram-briefings.png" alt="Two Parley briefings in Telegram: a Conference summary with people and key terms, and a Coach summary with action items" width="480"/><br/><sub><b>Step 3, real briefings from @parleyg2bot</b>, sent on Nov 26 from two short test sessions (Japanese → English).</sub></p>
 
-Each briefing lists a summary, the people with their roles and companies, action items as checkboxes and key terms. It ends with a **follow-up message for the person you met**, sent as a tap-to-copy block, so replying to them takes one copy and one paste. Section 4.2 covers how any viewer links their own chat and why only the owner can write to the display.
+Each briefing lists a summary, the people with their roles and companies, action items as checkboxes and key terms. It ends with a **follow-up message for the person you met** and two buttons: **Send follow-up** opens Telegram's share sheet with that message filled in, so you pick the person and send it; **Copy follow-up** copies it. Section 4.2 covers how any viewer links their own chat and why only the owner can write to the display.
 
 ## Controls in 30 seconds
 
@@ -46,7 +46,7 @@ Parley is driven with the four G2 inputs only. On the demo page use the on-scree
 | **Presenter** | Previous / next cue | Play or pause (demo) · audience Q&A (glasses) | Back to Home |
 | **Coach** | Up: send to Telegram · Down: clear | Refresh the tips | Back to Home |
 
-**On the glasses, Live Chat works as a menu:** up/down move the cursor over the two replies, *Refresh* and *Send Session Briefing to Telegram*, and a tap acts on the selected line (tapping a reply saves it to your phrasebook). On the demo page, pressing up or down twice quickly while the teleprompter plays changes its speed.
+**Live Chat uses the same gestures on the glasses and on the demo page.** On the demo page, pressing up or down twice quickly while the teleprompter plays also changes its speed.
 
 **A first run:** open the demo, tap **Live Chat**, tap a sample partner line on the right, read the two replies, then press **Summary → TG** and **Start** in @parleyg2bot to get the briefing in your own Telegram.
 
@@ -60,7 +60,7 @@ Each line below is a checkable fact, with the place to check it.
 
 ### What ships
 
-- **G2 app** `com.parley.g2`, built on Even Hub SDK `0.0.16` and `@evenrealities/pretext`. File: [parley.ehpk, release v0.2.0](https://github.com/altaga/Parley/releases/latest/download/parley.ehpk).
+- **G2 app** `com.parley.g2`, built on Even Hub SDK `0.0.16` and `@evenrealities/pretext`. File: [parley.ehpk, release v0.2.1](https://github.com/altaga/Parley/releases/latest/download/parley.ehpk).
 - **Demo page** https://parley-g2.vercel.app, which renders the same 576×288 HUD in a browser.
 - **One hosted backend** (`api/` on Vercel) serves both. It holds all provider keys; the `.ehpk` contains none. [`/api/health`](https://parley-g2.vercel.app/api/health) reports the providers and `"accessCode": "not_required"` while the public demo is open.
 - **Track integration:** Telegram Bot API, in [`server/src/providers/telegram.ts`](server/src/providers/telegram.ts) and [`api/telegram.ts`](api/telegram.ts).
@@ -68,14 +68,14 @@ Each line below is a checkable fact, with the place to check it.
 ### Read and write on G2
 
 - **Read:** the HUD shows the partner's transcribed line, a gloss in the user's language and **2 reply drafts**. **6 Telegram commands** (`/cue`, `/context`, `/phrase`, `/scenario`, `/level`, `/clearcues`) change what the HUD shows.
-- **Write:** the user answers **by voice**, reading a drafted reply aloud. The Telegram briefing ends with a **follow-up message for the person met**, as a tap-to-copy block. Sending to Telegram takes **one gesture** on the demo page (*up*), on the glasses' Coach screen (*up*) and on Takeaways (*up/down*). In the glasses' Live Chat it is the last menu line plus *tap*. There are **5 card types**: session briefing, saved phrase, conference takeaways, Coach card and session note.
+- **Write:** the user answers **by voice**, reading a drafted reply aloud. **One gesture** sends to Telegram: *up* in Live Chat and Coach, *up/down* on Takeaways, the same on the glasses and the demo page. The briefing ends with a **follow-up message for the person met**, with a **Send follow-up** button that opens Telegram's share sheet to send it to them. There are **5 card types**: session briefing, saved phrase, conference takeaways, Coach card and session note.
 - **Input:** the **4 G2 gestures** reach all **7 HUD screens**: Home, Scenario picker, Level test, Live Chat, Conference (Live and Takeaways views), Presenter and Coach. Layouts are in [`app/src/hud/layouts.ts`](app/src/hud/layouts.ts).
 
 ### AI, speed and tests
 
 - **Deepgram Nova-3** transcribes 5 languages with speaker labels. **MiniMax-M3** writes the glosses, reply drafts, translations, takeaways, tips and briefings.
 - **18 / 18** recorded speech cases passed across 5 languages. The median MiniMax first token is **1,063 ms** and the median full reply **1,950 ms** ([raw data](docs/benchmarks/lang-matrix-2026-11-26.json)). The demo page measured **485 ms / 721 ms** on production.
-- **61 automated tests** (12 for the app, 49 for the backend).
+- **62 automated tests** (12 for the app, 50 for the backend).
 - **Checked in the official Even Hub simulator:** the 4 modes with real speech and real providers, a scenario switch (Networking → Formal), and the 10-question level test with its result applied (C1 → B1).
 
 ### Data and safety
@@ -93,7 +93,7 @@ The organizers publish five criteria. The table lists, for each one, the facts i
 | --- | --- | --- |
 | Usefulness on G2 (30%) | Conversation, talk, presenting and listening modes; 5 languages | Sections 1–4 |
 | Read and write (25%) | HUD shows line, gloss, 2 drafts; voice reply; one gesture to Telegram; 6 Telegram commands back | "Read and write in one loop"; section 4.2 |
-| Technical execution (20%) | 18/18 speech cases; 61 tests; BLE queue; fails closed | Section 5 |
+| Technical execution (20%) | 18/18 speech cases; 62 tests; BLE queue; fails closed | Section 5 |
 | UX for display and voice (15%) | 576×288 layouts with `pretext`; 7 screens on 4 gestures | Sections 2, 5.1 |
 | Business potential and safety (10%) | No database; no stored audio; owner-only display writes | Section 5.5 |
 
@@ -130,7 +130,7 @@ Every image in this README is a **real capture** of this repository's code, not 
 </tr>
 </table>
 
-Every screen above is driven with the four G2 inputs only: **up, down, tap and double-tap**. The Live Chat capture in the loop above shows a turn time of **3.2 s** for that Japanese line. The public demo below answers a tapped sample line, which goes straight to the coach without speech-to-text.
+Every screen above is driven with the four G2 inputs only: **up, down, tap and double-tap**. The Live Chat capture in the loop above shows a turn time of **3.8 s** for that Japanese line. The public demo below answers a tapped sample line, which goes straight to the coach without speech-to-text.
 
 <p align="center"><img src="docs/images/web-live-chat-mobile.png" alt="Parley web emulator on a phone answering a Spanish networking line in 721 ms" width="320"/><br/><sub><b>Live web demo on a phone.</b> Sofía (product director at EdgeLabs) asks how Parley connects to G2. First token 485 ms, full reply 721 ms, measured on production.</sub></p>
 
@@ -246,7 +246,7 @@ The rate limits protect the public demo from abuse while it runs code-less for j
 
 **MiniMax-M3** streams a gloss plus two replies (median full reply 1,950 ms, below). For Japanese we added **3-stream hedging** (the first clean answer wins) and an `isCleanTargetText` filter, because early outputs sometimes mixed scripts or languages.
 
-`scripts/lang-matrix.ts` generates partner speech with edge-tts, transcribes it with **real Deepgram**, then streams **real MiniMax** replies in both reply styles. The run on **Nov 26, 2026** passed **18 / 18 cases**, and the repository's **61 automated tests** pass. The times are for the MiniMax turn only, measured after the transcript.
+`scripts/lang-matrix.ts` generates partner speech with edge-tts, transcribes it with **real Deepgram**, then streams **real MiniMax** replies in both reply styles. The run on **Nov 26, 2026** passed **18 / 18 cases**, and the repository's **62 automated tests** pass. The times are for the MiniMax turn only, measured after the transcript.
 
 | Language | Cases | Median first token | Median full reply |
 | --- | --- | --- | --- |

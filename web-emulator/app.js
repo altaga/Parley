@@ -2256,6 +2256,12 @@ function showGate(msg) {
   if (voiceEnrolling) stopVoiceEnrollCapture();
   $('gate').hidden = false;
   $('app').hidden = true;
+  // The access-code form only appears when the code-less sign-in is not available.
+  const starting = $('gate-starting');
+  if (starting) starting.hidden = true;
+  $('gate-form').hidden = false;
+  const copy = $('gate-copy');
+  if (copy) copy.textContent = 'Enter the session code to open the 576×288 HUD and the live AI pipeline.';
   const voiceDock = $('voice-dock');
   if (voiceDock) voiceDock.hidden = true;
   setStatus('No session');
@@ -2284,12 +2290,19 @@ async function checkSession() {
       return;
     }
     // Public demo: code-less session while the backend's open-access switch is on.
-    const anon = await fetch('/api/auth', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify({ anonymous: true }),
-    });
+    // One retry covers a cold start or a brief rate limit before falling back to the code form.
+    const anonSignIn = () =>
+      fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ anonymous: true }),
+      });
+    let anon = await anonSignIn();
+    if (!anon.ok && anon.status !== 401 && anon.status !== 403) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      anon = await anonSignIn();
+    }
     if (anon.ok) showApp();
     else showGate();
   } catch {

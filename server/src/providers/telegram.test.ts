@@ -5,6 +5,7 @@ import {
   createTelegramClient,
   escapeHtml,
   findStartUpdate,
+  buildFollowUpKeyboard,
   formatTelegramCardHtml,
   parseTelegramUpdates,
   TelegramNotConfiguredError,
@@ -31,6 +32,21 @@ describe('Telegram bidirectional provider & authorization', () => {
     assert.deepEqual(result.phrasesAdded, ['Sumimasen, mou ichido']);
     assert.equal(result.scenario, 'technical');
     assert.equal(result.level, 'B2');
+  });
+
+  it('adds Send and Copy follow-up buttons only to briefings with a draft', () => {
+    const base = { title: 'Meetup', summary: [], contacts: [], actionItems: [], keyTerms: [] };
+    const kb = buildFollowUpKeyboard({ kind: 'briefing', briefing: { ...base, followUpDraft: 'Great to meet you, Kenji & team!' } });
+    assert.ok(kb);
+    const send = kb.inline_keyboard[0]?.[0] as { text: string; url: string };
+    assert.equal(send.text, 'Send follow-up');
+    assert.equal(send.url, `https://t.me/share/url?url=${encodeURIComponent('Great to meet you, Kenji & team!')}`);
+    const copy = kb.inline_keyboard[1]?.[0] as { copy_text: { text: string } };
+    assert.equal(copy.copy_text.text, 'Great to meet you, Kenji & team!');
+    assert.equal(buildFollowUpKeyboard({ kind: 'briefing', briefing: { ...base, followUpDraft: '  ' } }), undefined);
+    assert.equal(buildFollowUpKeyboard({ kind: 'phrase', phrase: 'Hi' }), undefined);
+    const long = buildFollowUpKeyboard({ kind: 'briefing', briefing: { ...base, followUpDraft: 'x'.repeat(300) } });
+    assert.equal(long?.inline_keyboard.length, 1);
   });
 
   it('escapes HTML safely when formatting outbound cards', () => {

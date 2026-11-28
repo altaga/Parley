@@ -26,7 +26,7 @@ Read this file first. Then load the official Even Hub skills in [`.agents/skills
 | [`web-emulator/`](web-emulator/) | Public browser emulator (demo page) at https://parley-g2.vercel.app, including voice enrollment |
 | [`scripts/`](scripts/) | `e2e-simulator.mjs`, `verify-simulator.mjs`, `lang-matrix.ts`, `dev.mjs` |
 | [`docs/`](docs/) | Images used by the README, the DoraHacks text, the benchmark JSON |
-| `**/*.test.ts` | 61 tests (`node:test` via `tsx`): 12 in `app/`, 49 in `server/` |
+| `**/*.test.ts` | 62 tests (`node:test` via `tsx`): 12 in `app/`, 50 in `server/` |
 
 ---
 
@@ -124,7 +124,9 @@ Inbound, regex `^\/(cue|clearcues|context|phrase|scenario|level)(?:@\w+)?(?:\s+(
 | Viewer linking: poll, `409` forged link, `400` bad nonce | verified (production API) | manual checks against `/api/telegram?op=link` |
 | `.ehpk` connects without access code and streams replies | verified (desktop browser) | packaged build served locally against production |
 | Voiceprint self-voice filter | verified (web emulator) | `web-emulator/voiceprint.js`; enrollment panel on https://parley-g2.vercel.app |
-| Typecheck, 61 tests, builds | verified | `npm run verify` |
+| Typecheck, 62 tests, builds | verified | `npm run verify` |
+| G2 Live Chat gestures (`click` new replies, `up` send briefing, `down` clear) and 2-reply layout | verified (simulator, Nov 28) | `app/src/appController.ts`, `app/src/hud/layouts.ts`; `docs/images/hud-live-chat.png` |
+| Briefing buttons: Send follow-up (`t.me/share/url`) and Copy follow-up (`copy_text`) | unit-tested | `buildFollowUpKeyboard` in `server/src/providers/telegram.ts`; `telegram.test.ts` |
 
 Reference check for the HUD: `scripts/e2e-simulator.mjs` (real providers, official simulator). `scripts/verify-simulator.mjs` uses an older navigation sequence; use the e2e script for screenshots.
 
@@ -163,15 +165,15 @@ Dev loop: `npm run verify` (typecheck + tests + builds) after every change. `npm
 
 - Public story: [README.md](README.md). Submission text: [docs/dorahacks-submission.md](docs/dorahacks-submission.md).
 - Evaluate the committed code and the hosted demo, not mock-ups. Every README image is a capture of this code.
-- Hosted demo: https://parley-g2.vercel.app (open access while judging). G2 build: https://github.com/altaga/Parley/releases/latest/download/parley.ehpk (release `v0.2.0`, also attached to the DoraHacks BUIDL). Installation goes through the Even Hub developer flow (upload as a build, beta tester, Even Realities App → Me → Beta tester → Install).
+- Hosted demo: https://parley-g2.vercel.app (open access while judging). G2 build: https://github.com/altaga/Parley/releases/latest/download/parley.ehpk (release `v0.2.1`, also attached to the DoraHacks BUIDL). Installation goes through the Even Hub developer flow (upload as a build, beta tester, Even Realities App → Me → Beta tester → Install).
 
 The organizers' published criteria are listed below with the facts and files that relate to each. The table states facts only; it does not score the entry.
 
 | Criterion (organizer weight) | Facts | Where to check |
 | --- | --- | --- |
 | Usefulness on G2 (30%) | Live conversation, talks, presenting and listening practice; replies drafted while the user keeps looking at the speaker; 5 languages | README sections 1–4; `app/src/domain/catalog.ts` |
-| Read and write (25%) | Read: partner line, gloss, 2 reply drafts; 6 Telegram commands change the HUD. Write: reply by voice from a draft; Telegram send is one gesture on the demo (`up`), Coach (`up`) and Takeaways (`up`/`down`), and last menu line + `click` in G2 Live Chat; 5 card types | AGENTS section 4.4; `server/src/providers/telegram.ts`; `api/telegram.ts`; `docs/images/telegram-briefings.png` |
-| Technical execution (20%) | Real providers end to end; 18/18 speech cases; 61 tests; serial BLE queue; 140 ms HUD coalescing; fails closed without keys | `docs/benchmarks/lang-matrix-2026-11-26.json`; `app/src/g2/`; `**/*.test.ts` |
+| Read and write (25%) | Read: partner line, gloss, 2 reply drafts; 6 Telegram commands change the HUD. Write: reply by voice from a draft; Telegram send is one gesture (`up` in Live Chat and Coach, `up`/`down` on Takeaways) on G2 and the demo; briefings carry Send follow-up (share sheet) and Copy follow-up buttons; 5 card types | AGENTS section 4.4; `server/src/providers/telegram.ts`; `api/telegram.ts`; `docs/images/telegram-briefings.png` |
+| Technical execution (20%) | Real providers end to end; 18/18 speech cases; 62 tests; serial BLE queue; 140 ms HUD coalescing; fails closed without keys | `docs/benchmarks/lang-matrix-2026-11-26.json`; `app/src/g2/`; `**/*.test.ts` |
 | UX for display and voice (15%) | 576×288 layouts fitted with `pretext`; 7 HUD screens reachable with 4 gestures; one event-capture container per page | `app/src/hud/layouts.ts`; invariants 3–5; `docs/images/hud-*.png` |
 | Business potential and safety (10%) | No database; audio not stored; last 10 turns kept in memory only; keys only in Vercel; owner-only display writes; signed viewer links; no money handled | Invariants 2, 6–12; section 6 |
 
@@ -197,7 +199,7 @@ The organizers' published criteria are listed below with the facts and files tha
 
 1. `GET https://parley-g2.vercel.app/api/health` returns the configured providers, `accessCode: "not_required"` and `signIn: "anonymous"` during judging, and `transport: "rest"`.
 2. `POST https://parley-g2.vercel.app/api/telegram?op=link` with a malformed nonce returns `400`.
-3. `npm run verify` passes (typecheck, 61 tests, builds).
+3. `npm run verify` passes (typecheck, 62 tests, builds).
 4. With the simulator running, `npm run e2e` captures `artifacts-sim/e2e-*.png` with non-empty HUD text.
 5. `gitleaks dir .` reports no leaks.
 

@@ -323,25 +323,26 @@ export function buildHudLayout(state: HudRenderState): { screenKey: string; layo
         5,
       );
       const glossLine = fitSingleLine(
-        state.incomingGloss ? `Gloss: ${state.incomingGloss}` : 'Tap a reply to save to Phrasebook.',
+        state.incomingGloss ? `Gloss: ${state.incomingGloss}` : 'Read a reply aloud · Up sends the briefing',
         HEADER_W,
         5,
       );
-      const contextBody = `${partnerLine}\n${glossLine}`;
+      const contextBody = `${partnerLine}
+${glossLine}`;
       const empty1 =
         state.replyStyle === 'words' ? 'cue, cue, cue — expand aloud…' : 'Listening for natural reply…';
       const empty2 =
         state.replyStyle === 'words' ? 'other angle: cue, cue, cue…' : 'Waiting for next clause…';
 
-      const choiceItems = [
-        `1. ${state.suggestions[0] || empty1}`,
-        `2. ${state.suggestions[1] || empty2}`,
-        `3. ${state.suggestions[2] || 'Speak or enter a phrase in Companion.'}`,
-        'Refresh / New phrasing angle',
-        'Send Session Briefing to Telegram',
-      ];
-      const suggestionsBody = renderWindowedMenu(choiceItems, state.convCursor, 4, HEADER_W, 5);
-      const footer = state.savedToast || 'Up/Down pick · Tap save/refresh/TG · 2x-tap hub';
+      // Two drafted replies only: the wearer reads one aloud; gestures act on the turn, not a menu.
+      const suggestionsBody = fitMultiline(
+        `1. ${state.suggestions[0] || empty1}
+2. ${state.suggestions[1] || empty2}`,
+        HEADER_W,
+        144,
+        5,
+      );
+      const footer = state.savedToast || 'Tap new replies · Up send TG · Down clear · 2x-tap hub';
 
       return {
         screenKey: 'conversation',

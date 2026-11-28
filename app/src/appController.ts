@@ -31,7 +31,6 @@ import {
   loginWithAccessCode,
   OPEN_ACCESS,
   SESSION_TRANSPORT,
-  savePhrasebookItem,
   ApiError,
   syncTelegramCommands,
   type PhrasebookItem,
@@ -735,31 +734,6 @@ export class ParleyController {
     void this.renderHud(true);
   }
 
-  private async saveSelectedSuggestion(): Promise<void> {
-    const idx = Math.min(2, Math.max(0, this.state.convCursor));
-    const phrase = this.state.suggestions[idx]?.trim();
-    if (!phrase) {
-      this.socket.sendControl({ type: 'request_rescue' });
-      return;
-    }
-
-    try {
-      const saved = await savePhrasebookItem({
-        phrase,
-        gloss: this.state.incomingGloss || this.state.incomingText,
-        mode: this.state.mode,
-        scenario: this.state.scenario,
-        level: this.state.level,
-        lang: this.state.targetLang,
-      });
-      this.phrasebook = [saved, ...this.phrasebook.filter((p) => p.id !== saved.id)];
-      this.showToast(`Saved #${idx + 1} to Phrasebook`);
-      this.logEvent(`Saved phrase #${idx + 1}`);
-    } catch {
-      this.showToast('Could not save phrase');
-    }
-  }
-
   private handleG2Event(raw: Parameters<typeof normalizeEvenHubEvent>[0]): void {
     const evt = normalizeEvenHubEvent(raw);
 
@@ -830,8 +804,15 @@ export class ParleyController {
         return;
       }
       case 'conversation': {
-        this.state.convCursor = (this.state.convCursor + delta + 5) % 5;
-        void this.renderHud(true);
+        // Same gestures as the web demo: up sends the briefing, down clears the display.
+        if (delta < 0) {
+          this.sendSessionBriefingToTelegram();
+          return;
+        }
+        this.state.incomingText = '';
+        this.state.incomingGloss = '';
+        this.state.suggestions = ['', '', ''];
+        this.showToast('Cleared');
         return;
       }
       case 'presenter': {
@@ -954,16 +935,12 @@ export class ParleyController {
       }
 
       case 'conversation': {
-        if (this.state.convCursor === 3) {
-          this.socket.sendControl({ type: 'request_rescue' });
-          this.showToast('Refreshing suggestions…');
+        if (!this.state.incomingText) {
+          this.showToast('Waiting for the other person to speak');
           return;
         }
-        if (this.state.convCursor === 4) {
-          this.sendSessionBriefingToTelegram();
-          return;
-        }
-        await this.saveSelectedSuggestion();
+        this.socket.sendControl({ type: 'request_rescue' });
+        this.showToast('New replies…');
         return;
       }
 

@@ -44,13 +44,13 @@ Translator apps help you understand, but they make you look down at a phone in t
 
 <img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/hud-live-chat.png" width="560" alt="Live Chat on G2">
 
-The partner's Japanese line sits on top with its English gloss. Below are two replies, with romaji so you can read them aloud. Up and down pick one, and a tap saves it. The last line of the menu sends the session briefing to Telegram; on the demo page that is a single *up*.
+The partner's Japanese line sits on top with its English gloss. Below are two replies, with romaji so you can read them aloud. A tap asks for new replies, *up* sends the session briefing to Telegram and *down* clears: the same gestures on the glasses and the demo page.
 
 **Telegram is where people already follow up after an event, so the briefing goes there.** A viewer links their own chat with one tap on Start, and the server signs that link. These are real briefings from the bot:
 
 <img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/telegram-briefings.png" width="420" alt="Parley briefings in Telegram">
 
-Each one lists who spoke, their role, the action items and the key terms, and ends with a follow-up message for the person you met, ready to copy with one tap. Telegram also talks back: `/cue`, `/context`, `/phrase`, `/scenario` and `/level` put your notes and event context on the HUD. Only the owner's chat is accepted, so nobody else can write onto your display.
+Each one lists who spoke, their role, the action items and the key terms, and ends with a follow-up message for the person you met. A **Send follow-up** button opens Telegram's share sheet with it filled in, so you pick that person and send it. Telegram also talks back: `/cue`, `/context`, `/phrase`, `/scenario` and `/level` put your notes and event context on the HUD. Only the owner's chat is accepted, so nobody else can write onto your display.
 
 ### More than one moment
 
@@ -83,7 +83,7 @@ All provider keys stay in the hosted functions; the `.ehpk` carries none. The gl
 ### Evidence it runs
 
 - **18 of 18** real speech cases in 5 languages passed end to end. MiniMax's median first token is **1.06 s** and the median full reply **1.95 s**.
-- **61** automated tests pass.
+- **62** automated tests pass.
 - The public demo answers on a phone in **721 ms**:
 
 <img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/web-live-chat-mobile.png" width="300" alt="Live demo on a phone">

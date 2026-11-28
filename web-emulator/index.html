@@ -40,14 +40,15 @@
           <h2 id="gate-title">Launch Parley Emulator</h2>
         </div>
       </div>
-      <p class="muted gate-copy">Keep eye contact in live conversations and technical conferences. Enter the session code to test the 576×288 HUD and live AI pipeline.</p>
+      <p id="gate-copy" class="muted gate-copy">Keep eye contact in live conversations and technical conferences. The 576×288 HUD and the live AI pipeline open in a moment, with no sign-up.</p>
+      <p id="gate-starting" class="muted" role="status">Starting the emulator…</p>
       <ul class="cap-list" aria-label="Included capabilities">
         <li><strong>4 Glasses Modes</strong><span>Live Chat, Conference, Teleprompter, Coach</span></li>
         <li><strong>4-Gesture Input</strong><span>Up, down, click, double-click</span></li>
         <li><strong>Deepgram + MiniMax</strong><span>Real streaming STT &amp; replies</span></li>
         <li><strong>Telegram Summaries</strong><span>Live Chat, Conference &amp; Coach (not Prompter)</span></li>
       </ul>
-      <form id="gate-form" class="gate-form">
+      <form id="gate-form" class="gate-form" hidden>
         <label for="code">Access code</label>
         <input id="code" name="code" type="password" autocomplete="current-password" required minlength="8" maxlength="128">
         <button type="submit" class="primary">Enter Session</button>

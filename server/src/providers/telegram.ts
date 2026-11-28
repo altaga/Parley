@@ -73,6 +73,31 @@ export function escapeHtml(raw: string): string {
     .replace(/>/g, '&gt;');
 }
 
+/** Telegram limits: CopyTextButton text is 1–256 characters; keep share links well under URL limits. */
+const COPY_TEXT_MAX = 256;
+const SHARE_TEXT_MAX = 900;
+
+/**
+ * Buttons under a session briefing that act on its follow-up draft: "Send follow-up" opens
+ * Telegram's share sheet with the draft prefilled, so the user picks the person they met and
+ * sends it; "Copy follow-up" copies the draft. Returns undefined when there is no draft.
+ */
+export function buildFollowUpKeyboard(
+  card: TelegramCardPayload,
+): { inline_keyboard: Array<Array<Record<string, unknown>>> } | undefined {
+  if (card.kind !== 'briefing') return undefined;
+  const draft = card.briefing?.followUpDraft?.trim();
+  if (!draft) return undefined;
+  const rows: Array<Array<Record<string, unknown>>> = [];
+  if (draft.length <= SHARE_TEXT_MAX) {
+    rows.push([{ text: 'Send follow-up', url: `https://t.me/share/url?url=${encodeURIComponent(draft)}` }]);
+  }
+  if (draft.length <= COPY_TEXT_MAX) {
+    rows.push([{ text: 'Copy follow-up', copy_text: { text: draft } }]);
+  }
+  return rows.length > 0 ? { inline_keyboard: rows } : undefined;
+}
+
 export function formatTelegramCardHtml(card: TelegramCardPayload): string {
   const headerMeta = [card.scenario, card.kind === 'briefing' ? undefined : card.level, card.langPair]
     .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
@@ -326,11 +351,13 @@ export function createTelegramClient(config: ServerConfig, fetchFn: FetchLike = 
       if (!token) throw new TelegramNotConfiguredError();
       const chatId = toChatId ?? owner!.chatId;
       const html = formatTelegramCardHtml(card);
+      const replyMarkup = buildFollowUpKeyboard(card);
       const result = await callBotApi<{ message_id: number; date?: number }>(token, 'sendMessage', {
         chat_id: chatId,
         text: html,
         parse_mode: 'HTML',
         disable_web_page_preview: true,
+        ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
       });
       return {
         messageId: result.message_id,
