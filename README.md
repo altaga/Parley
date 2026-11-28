@@ -13,7 +13,7 @@
 
 The demo page emulates the G2 display on your phone or laptop and talks to the real backend. The `.ehpk` is the actual glasses app. Like every Even Hub app it installs through the developer flow: upload it as a build in your Even Hub developer account, add yourself as a beta tester, then on your phone open the **Even Realities App → Me → Beta tester → Install**. Both connect to the same hosted backend.
 
-Track: **Messaging & News**, plus the **Best Telegram Integration** prize. **Humans: this README. AI agents: read [AGENTS.md](AGENTS.md).**
+Track: **Messaging & News**, plus the **Best Telegram Integration** prize. **Fresh code:** all of Parley was written during the hackathon; the repository starts on Nov 23, 2026. **Humans: this README. AI agents: read [AGENTS.md](AGENTS.md).**
 
 ## Controls in 30 seconds
 
