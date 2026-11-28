@@ -2,7 +2,7 @@
 
 # Parley: speak a language you only half know, with your eyes up
 
-**Parley turns Even Realities G2 into a quiet language copilot.** While someone talks to you, the glasses show what they said, a short gloss in your language and **two replies you can say out loud right now**, matched to your level. When the conversation ends, **one tap sends an AI briefing to your Telegram**: who you met, their role and company, what was agreed and a follow-up draft.
+**Parley is a language copilot for Even Realities G2.** While someone talks to you, the glasses show what they said, a short gloss in your language and **two replies you can say out loud right now**, matched to your level. When the conversation ends, **one tap sends an AI briefing to your Telegram**: who you met, their role and company, what was agreed and a follow-up draft.
 
 > [!IMPORTANT]
 > **Two ways to try Parley. Neither needs a sign-up, an access code or an API key.**
@@ -34,6 +34,37 @@ Parley is driven with the four G2 inputs only. On the demo page use the on-scree
 **More:** [Telegram bot @parleyg2bot](https://t.me/parleyg2bot) · [Raw benchmark](docs/benchmarks/lang-matrix-2026-11-26.json)
 
 ---
+
+## Facts for reviewers
+
+Each line below is a checkable fact, with the place to check it.
+
+### What ships
+
+- **G2 app** `com.parley.g2`, built on Even Hub SDK `0.0.16` and `@evenrealities/pretext`. File: [parley.ehpk, release v0.2.0](https://github.com/altaga/Parley/releases/latest/download/parley.ehpk).
+- **Demo page** https://parley-g2.vercel.app, which renders the same 576×288 HUD in a browser.
+- **One hosted backend** (`api/` on Vercel) serves both. It holds all provider keys; the `.ehpk` contains none.
+- **Track integration:** Telegram Bot API, in [`server/src/providers/telegram.ts`](server/src/providers/telegram.ts) and [`api/telegram.ts`](api/telegram.ts).
+
+### Read and write on G2
+
+- **Read:** the HUD shows the partner's transcribed line, a gloss in the user's language and **2 reply drafts**. **6 Telegram commands** (`/cue`, `/context`, `/phrase`, `/scenario`, `/level`, `/clearcues`) change what the HUD shows.
+- **Write:** the user answers **by voice**, reading a drafted reply aloud. **One input** (a tap, or up/down on the Coach and Takeaways screens) sends a Telegram message; there are **5 card types**: session briefing, saved phrase, conference takeaways, Coach card and session note.
+- **Input:** the **4 G2 gestures** reach all **7 HUD screens**: Home, Scenario picker, Level test, Live Chat, Conference (Live and Takeaways views), Presenter and Coach. Layouts are in [`app/src/hud/layouts.ts`](app/src/hud/layouts.ts).
+
+### AI, speed and tests
+
+- **Deepgram Nova-3** transcribes 5 languages with speaker labels. **MiniMax-M3** writes the glosses, reply drafts, translations, takeaways, tips and briefings.
+- **18 / 18** recorded speech cases passed across 5 languages. The median MiniMax first token is **1,063 ms** and the median full reply **1,950 ms** ([raw data](docs/benchmarks/lang-matrix-2026-11-26.json)). The demo page measured **485 ms / 721 ms** on production.
+- **61 automated tests** (12 for the app, 49 for the backend).
+- **Checked in the official Even Hub simulator:** the 4 modes with real speech and real providers, a scenario switch (Networking → Formal), and the 10-question level test with its result applied (C1 → B1).
+
+### Data and safety
+
+- **Storage:** no database, and audio is not stored. The app keeps the **last 10 conversation turns in memory** as context, and they are gone when the app closes.
+- **Browser storage:** the demo page's voiceprint and the Telegram chat link stay in that browser's local storage.
+- **Who can write to the display:** only the owner's Telegram chat can put text on the glasses. A viewer's chat receives summaries only after pressing Start, through a server-signed link.
+- **Money:** Parley handles no money, payments or trading.
 
 ## 1. Thirty seconds
 
@@ -75,10 +106,10 @@ The emulator is labeled as an emulator and calls the **same backend and the same
 ## 3. Why this matters
 
 - **Speaking is the weak skill.** Across the 123 countries in the *EF English Proficiency Index 2025* (2.2 million test takers), speaking is the **weakest skill in more than half of them** [[1]](#references). People understand more than they can say, and that is the gap Parley fills.
-- **The audience is huge.** Ethnologue's data puts English at roughly **1.1 billion second-language speakers**, about three of every four English speakers [[2]](#references). The same half-fluent situation repeats for Spanish, Japanese, German and French.
+- **Audience size.** Ethnologue's data puts English at roughly **1.1 billion second-language speakers**, about three of every four English speakers [[2]](#references). The same half-fluent situation repeats for Spanish, Japanese, German and French.
 - **It costs money.** In an Economist Intelligence Unit survey of ~570 senior executives, about **half** said communication problems had **obstructed a major international deal**, causing financial loss [[3]](#references).
 
-Phone translators answer *"what did they say?"*. In a live conversation the hard question is *"what do I say back, right now, without looking away?"* **A heads-up display is the only place where that answer does not break eye contact**, and that is why Parley is built for G2.
+Phone translators answer *"what did they say?"*. In a live conversation the hard question is *"what do I say back, right now, without looking away?"* A heads-up display shows that answer while the user keeps looking at the other person. That is the reason Parley targets G2.
 
 ## 4. Features
 
@@ -99,14 +130,14 @@ Parley covers **English, Spanish, Japanese, German and French**, with an optiona
 
 ### 4.2 Telegram, read **and** write
 
-Telegram is not a share button here. It is the **companion channel** for the glasses, in both directions, and each direction has its own audience.
+Parley uses Telegram in **both directions**. Each direction has different permissions.
 
 | Direction | What happens | Who can use it |
 | --- | --- | --- |
 | **Write: G2 → Telegram** | **Session briefing** (people, roles, companies, dates, action items, key terms, follow-up draft), plus saved phrases, takeaways and Coach cards | Anyone. A viewer links **their own chat** with one tap on **Start** |
 | **Read: Telegram → G2** | `/cue` adds talk notes, `/context` sets the event, `/phrase` adds phrases, `/scenario` and `/level` change settings, `/clearcues` clears. **Sync** pulls them onto the glasses | **Only the owner's chat**, so strangers cannot write onto your display |
 
-The split is deliberate. Anyone can receive a summary, but only the glasses' owner can put text in front of their eyes. Here is what a briefing looks like when it lands:
+Anyone can receive a summary; only the glasses' owner can put text on their display. A delivered briefing looks like this:
 
 <p align="center"><img src="docs/images/telegram-briefings.png" alt="Two Parley briefings in Telegram: a Conference summary with people and key terms, and a Coach summary with action items" width="480"/><br/><sub><b>Real briefings from @parleyg2bot</b>, sent on Nov 26 from two short test sessions (Japanese → English).</sub></p>
 
@@ -184,7 +215,7 @@ The rate limits protect the public demo from abuse while it runs code-less for j
 
 **Deepgram Nova-3** covers all five languages with one model and labels who is speaking, which the speaker separator needs.
 
-**MiniMax-M3** streams a gloss plus two replies in about 2 s and handles Japanese well. For Japanese we added **3-stream hedging** (the first clean answer wins) and an `isCleanTargetText` filter, because early outputs sometimes mixed scripts or languages.
+**MiniMax-M3** streams a gloss plus two replies (median full reply 1,950 ms, below). For Japanese we added **3-stream hedging** (the first clean answer wins) and an `isCleanTargetText` filter, because early outputs sometimes mixed scripts or languages.
 
 `scripts/lang-matrix.ts` generates partner speech with edge-tts, transcribes it with **real Deepgram**, then streams **real MiniMax** replies in both reply styles. The run on **Nov 26, 2026** passed **18 / 18 cases**, and the repository's **61 automated tests** pass. The times are for the MiniMax turn only, measured after the transcript.
 
@@ -216,5 +247,3 @@ The file-level map, the message contracts and the full list of invariants are in
 1. EF Education First, *EF English Proficiency Index 2025* (released Nov 19, 2025): https://www.ef.edu/about-us/press/articles/2025/ef-english-proficiency-index-2025-launched/
 2. *List of languages by total number of speakers* (Ethnologue figures): https://en.wikipedia.org/wiki/List_of_languages_by_total_number_of_speakers
 3. Economist Intelligence Unit, *Competing across borders* (2012), coverage: https://hrreview.co.uk/hr-news/strategy-news/poor-communication-and-language-skills-of-employees-are-constraining-international-growth-prospects-of-companies/35677 · report PDF: https://www.ibs-b.hu/documents/278/Economist_Intelligence_Unit_-_Competing_across_borders_2012.pdf
-
-Thank you for reading. We hope Parley gets you through your next conversation without looking down.

@@ -38,7 +38,7 @@ Translator apps help you understand, but they make you look down at a phone in t
 
 ### Why G2 and Telegram
 
-**A display you can read without looking away is the only place that answer fits.** G2 puts two short lines in your field of view while you keep talking. Here is a real Live Chat turn, captured from the official Even Hub simulator with real speech answered by Deepgram and MiniMax:
+**A heads-up display shows that answer while you keep looking at the other person.** G2 puts two short lines in your field of view while you keep talking. Here is a real Live Chat turn, captured from the official Even Hub simulator with real speech answered by Deepgram and MiniMax:
 
 <img src="https://raw.githubusercontent.com/altaga/Parley/main/docs/images/hud-live-chat.png" width="560" alt="Live Chat on G2">
 
